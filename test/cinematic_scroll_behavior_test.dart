@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   testWidgets(
-    'CinematicScrollBehavior returns CinematicScrollPhysics and enables drag devices',
+    'CinematicScrollBehavior returns CinematicScrollPhysics and excludes mouse from drag devices to allow text selection',
     (tester) async {
       const behavior = CinematicScrollBehavior();
 
@@ -14,7 +14,9 @@ void main() {
           builder: (context) {
             final physics = behavior.getScrollPhysics(context);
             expect(physics, isA<CinematicScrollPhysics>());
-            expect(behavior.dragDevices, contains(PointerDeviceKind.mouse));
+            expect(behavior.dragDevices, isNot(contains(PointerDeviceKind.mouse)));
+            expect(behavior.dragDevices, contains(PointerDeviceKind.touch));
+            expect(behavior.dragDevices, contains(PointerDeviceKind.trackpad));
             return const SizedBox();
           },
         ),

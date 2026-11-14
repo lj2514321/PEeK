@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:dio/dio.dart';
 import 'package:embyplayer/src/app/app.dart';
 import 'package:embyplayer/src/core/network/network_providers.dart';
@@ -343,7 +345,7 @@ void main() {
   );
 
   testWidgets(
-    'sidebar destination hover is circular (48x52) in collapsed rail and pill in extended rail',
+    'sidebar destination hover is circular (44x44) in collapsed rail and stadium pill (192x44) in extended rail',
     (tester) async {
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1;
@@ -371,26 +373,232 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // In extended mode, destination width is 192, height is 52
+      // In extended mode, destination width is 192, height is 44
       final mediaLibFinder = find.byKey(
         const ValueKey('sidebar-destination-媒体库'),
       );
+      final liquidIndicatorFinder = find.byKey(
+        const ValueKey('liquid-rail-indicator'),
+      );
       expect(mediaLibFinder, findsOneWidget);
-      expect(tester.getSize(mediaLibFinder), const Size(192, 52));
+      expect(tester.getSize(mediaLibFinder), const Size(192, 44));
+      expect(liquidIndicatorFinder, findsOneWidget);
+      expect(tester.getSize(liquidIndicatorFinder).width, 192);
 
       // Collapse the rail
       await tester.tap(find.byKey(const ValueKey('sidebar-toggle')));
       await tester.pumpAndSettle();
       expect(tester.getSize(find.byKey(const ValueKey('app-sidebar'))).width, 80);
 
-      // In collapsed mode, destination width is strictly 48, height is 52 (circular capsule matching selected indicator)
-      expect(tester.getSize(mediaLibFinder), const Size(48, 52));
+      // In collapsed mode, destination width is strictly 44, height is 44 (perfect circular plate matching selected indicator)
+      expect(tester.getSize(mediaLibFinder), const Size(44, 44));
+      expect(tester.getSize(liquidIndicatorFinder).width, 44);
+
+      // Empirically test mouse hover over collapsed destination item
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(mediaLibFinder));
+      await tester.pumpAndSettle();
+
+      // Verify the circular hover plate is rendered and visible
+      final hoverOpacityFinder = find.byKey(
+        const ValueKey('sidebar-destination-hover-媒体库'),
+      );
+      expect(hoverOpacityFinder, findsOneWidget);
+      final animatedOpacity = tester.widget<AnimatedOpacity>(hoverOpacityFinder);
+      expect(animatedOpacity.opacity, 1.0);
+
+      final hoverBoxFinder = find.descendant(
+        of: hoverOpacityFinder,
+        matching: find.byType(DecoratedBox),
+      );
+      expect(hoverBoxFinder, findsOneWidget);
+      final hoverDec = tester.widget<DecoratedBox>(hoverBoxFinder).decoration as BoxDecoration;
+      expect(hoverDec.borderRadius, BorderRadius.circular(22.0));
+
+      // Move mouse away to un-hover
+      await mouse.moveTo(Offset.zero);
+      await tester.pumpAndSettle();
+      final unhoveredOpacity = tester.widget<AnimatedOpacity>(hoverOpacityFinder);
+      expect(unhoveredOpacity.opacity, 0.0);
+      await mouse.removePointer();
 
       // Re-expand the rail
       await tester.tap(find.byKey(const ValueKey('sidebar-toggle')));
       await tester.pumpAndSettle();
       expect(tester.getSize(find.byKey(const ValueKey('app-sidebar'))).width, 224);
-      expect(tester.getSize(mediaLibFinder), const Size(192, 52));
+      expect(tester.getSize(mediaLibFinder), const Size(192, 44));
+      expect(tester.getSize(liquidIndicatorFinder).width, 192);
+    },
+  );
+
+  testWidgets(
+    'opens keyboard shortcuts dialog and dismisses with Esc',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final account = _account();
+      final library = _ShellLibraryService();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            serverAuthenticationProvider.overrideWithValue(
+              _ShellAuthenticationService(account),
+            ),
+            mediaLibraryProvider.overrideWithValue(library),
+            searchHistoryStoreProvider.overrideWithValue(
+              MemorySearchHistoryStore(),
+            ),
+            playbackSettingsStoreProvider.overrideWithValue(
+              MemoryPlaybackSettingsStore(),
+            ),
+          ],
+          child: const EmbyPlayerApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Tap the keyboard shortcuts icon in top command bar
+      final keyboardIconFinder = find.byTooltip('键盘快捷键（? / F1）');
+      expect(keyboardIconFinder, findsOneWidget);
+      await tester.tap(keyboardIconFinder);
+      await tester.pumpAndSettle();
+
+      expect(find.text('PEeK 键盘操作与快捷键速查'), findsOneWidget);
+      expect(find.text('页面与导航'), findsOneWidget);
+      expect(find.text('播放器快捷控制'), findsOneWidget);
+
+      // Press Esc to dismiss
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+
+      expect(find.text('PEeK 键盘操作与快捷键速查'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'opens more destinations bottom sheet in compact layout and navigates',
+    (tester) async {
+      tester.view.physicalSize = const Size(375, 812);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final account = _account();
+      final library = _ShellLibraryService();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            serverAuthenticationProvider.overrideWithValue(
+              _ShellAuthenticationService(account),
+            ),
+            mediaLibraryProvider.overrideWithValue(library),
+            searchHistoryStoreProvider.overrideWithValue(
+              MemorySearchHistoryStore(),
+            ),
+            playbackSettingsStoreProvider.overrideWithValue(
+              MemoryPlaybackSettingsStore(),
+            ),
+          ],
+          child: const EmbyPlayerApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Tap '更多' in the compact bottom navigation bar
+      final moreFinder = find.text('更多');
+      expect(moreFinder, findsOneWidget);
+      await tester.tap(moreFinder);
+      await tester.pumpAndSettle();
+
+      expect(find.text('功能与管理'), findsOneWidget);
+      expect(find.text('播放仪表盘'), findsOneWidget);
+      expect(find.text('下载管理'), findsOneWidget);
+      expect(find.text('设置与账户'), findsOneWidget);
+
+      // Select '设置与账户'
+      await tester.tap(find.text('设置与账户'));
+      await tester.pumpAndSettle();
+
+      // Sheet is closed and navigated to settings
+      expect(find.text('功能与管理'), findsNothing);
+      expect(find.text('服务器'), findsWidgets);
+    },
+  );
+
+  testWidgets(
+    'displays ambient offline banner when server connection is lost and dismisses on user action',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final account = _account();
+      final library = _ShellLibraryService();
+      final connectivity = ServerConnectivityCoordinator();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            serverAuthenticationProvider.overrideWithValue(
+              _ShellAuthenticationService(account),
+            ),
+            mediaLibraryProvider.overrideWithValue(library),
+            serverConnectivityProvider.overrideWithValue(connectivity),
+            searchHistoryStoreProvider.overrideWithValue(
+              MemorySearchHistoryStore(),
+            ),
+            playbackSettingsStoreProvider.overrideWithValue(
+              MemoryPlaybackSettingsStore(),
+            ),
+          ],
+          child: const EmbyPlayerApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Initially online - no banner
+      expect(find.byKey(const ValueKey('server-offline-banner')), findsNothing);
+
+      // Report offline
+      connectivity.reportOffline();
+      await tester.pumpAndSettle();
+
+      // Banner should be visible with server name
+      expect(
+        find.byKey(const ValueKey('server-offline-banner')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('与媒体服务器「客厅服务器」连接中断'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('server-offline-retry-btn')),
+        findsOneWidget,
+      );
+
+      // Dismiss banner via close button
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('server-offline-banner')), findsNothing);
+
+      // Reporting online then offline re-surfaces banner
+      connectivity.reportOnline();
+      await tester.pumpAndSettle();
+      connectivity.reportOffline();
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('server-offline-banner')),
+        findsOneWidget,
+      );
+
+      // Reporting online automatically dismisses banner
+      connectivity.reportOnline();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('server-offline-banner')), findsNothing);
     },
   );
 }

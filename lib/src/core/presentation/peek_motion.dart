@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:embyplayer/src/app/peek_detail_prewarm.dart';
 import 'package:embyplayer/src/app/theme.dart';
@@ -30,6 +31,8 @@ abstract final class PeekMotionOrigin {
   /// Identity token of the card that recorded the tap, so the source card can
   /// hide its stationary copy while the shared poster is in flight.
   static Object? _lastTapCardToken;
+  static double _lastTapCornerRadius = AppRadius.value;
+  static bool _lastTapAllowReverseFlight = true;
 
   /// Pointer event id that claimed the last card tap.
   static int? _activeCardPointer;
@@ -60,6 +63,26 @@ abstract final class PeekMotionOrigin {
       return null;
     }
     return _lastTapRect;
+  }
+
+  /// Corner radius of the tapped source element (defaults to [AppRadius.value]).
+  static double get lastTapCornerRadius {
+    if (!_sinceTap.isRunning ||
+        _sinceTap.elapsed > _rectLifetime ||
+        _lastTapRect == null) {
+      return AppRadius.value;
+    }
+    return _lastTapCornerRadius;
+  }
+
+  /// Whether the tapped source remains mounted for a reverse avatar/card flight.
+  static bool get lastTapAllowReverseFlight {
+    if (!_sinceTap.isRunning ||
+        _sinceTap.elapsed > _rectLifetime ||
+        _lastTapRect == null) {
+      return false;
+    }
+    return _lastTapAllowReverseFlight;
   }
 
   /// The pressed card's token, or null when the last tap is not recent enough.
@@ -99,6 +122,8 @@ abstract final class PeekMotionOrigin {
       _lastTapRect = null;
       _lastTapClipFractions = EdgeInsets.zero;
       _lastTapCardToken = null;
+      _lastTapCornerRadius = AppRadius.value;
+      _lastTapAllowReverseFlight = true;
       _sinceTap.stop();
       _sinceTap.reset();
     }
@@ -109,6 +134,8 @@ abstract final class PeekMotionOrigin {
     Offset globalPosition, {
     Object? cardToken,
     int? pointer,
+    double cornerRadius = AppRadius.value,
+    bool allowReverseFlight = true,
   }) {
     // The first recorder of a pointer owns that gesture. A shallow Listener
     // (hero panel, rail) runs after the card it contains and would replace the
@@ -199,10 +226,109 @@ abstract final class PeekMotionOrigin {
       _lastTapRect = candidate;
       _lastTapClipFractions = clipFractions;
       _lastTapCardToken = cardToken;
+      _lastTapCornerRadius = cornerRadius;
+      _lastTapAllowReverseFlight = allowReverseFlight;
       _sinceTap
         ..reset()
         ..start();
     }
+  }
+}
+
+/// Lightweight origin-tracking wrapper for non-3D-card tap targets (such as
+/// actor avatars or chips) that launch shared-element flights.
+class PeekTapAnchor extends StatefulWidget {
+  const PeekTapAnchor({
+    super.key,
+    required this.child,
+    this.cornerRadius = AppRadius.value,
+    this.allowReverseFlight = true,
+  });
+
+  final Widget child;
+  final double cornerRadius;
+  final bool allowReverseFlight;
+
+  @override
+  State<PeekTapAnchor> createState() => _PeekTapAnchorState();
+}
+
+/// Simpler slot-aware variant: place [PeekTapAnchorSlot] around the avatar
+/// inside a [PeekTapAnchor] so clicking anywhere on the tile records the exact
+/// avatar bounds and hides only the avatar during flight.
+class PeekTapAnchorScope extends InheritedWidget {
+  const PeekTapAnchorScope({
+    super.key,
+    required this.token,
+    required this.avatarKey,
+    required super.child,
+  });
+
+  final Object token;
+  final GlobalKey avatarKey;
+
+  static PeekTapAnchorScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PeekTapAnchorScope>();
+
+  @override
+  bool updateShouldNotify(PeekTapAnchorScope oldWidget) =>
+      oldWidget.token != token || oldWidget.avatarKey != avatarKey;
+}
+
+class _PeekTapAnchorState extends State<PeekTapAnchor> {
+  final Object _token = Object();
+  final GlobalKey _avatarKey = GlobalKey();
+
+  @override
+  void dispose() {
+    if (PeekSharedFlight.activeCardToken.value == _token) {
+      PeekSharedFlight.activeCardToken.value = null;
+      PeekSharedFlight.cardFlightOpacity.value = 1.0;
+    }
+    super.dispose();
+  }
+
+  void _handlePointerDown(PointerDownEvent event) {
+    final targetContext = _avatarKey.currentContext ?? context;
+    PeekMotionOrigin.recordTap(
+      targetContext,
+      event.position,
+      cardToken: _token,
+      pointer: event.pointer,
+      cornerRadius: widget.cornerRadius,
+      allowReverseFlight: widget.allowReverseFlight,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PeekTapAnchorScope(
+      token: _token,
+      avatarKey: _avatarKey,
+      child: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: _handlePointerDown,
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+/// Marks the exact avatar child inside a [PeekTapAnchor] so its rect is measured
+/// on tap and hidden during shared avatar flight.
+class PeekTapAnchorTarget extends StatelessWidget {
+  const PeekTapAnchorTarget({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = PeekTapAnchorScope.maybeOf(context);
+    if (scope == null) return child;
+    return KeyedSubtree(
+      key: scope.avatarKey,
+      child: PeekFlightSourceHider(token: scope.token, child: child),
+    );
   }
 }
 
@@ -300,13 +426,15 @@ class _PeekStaggeredGridItemState extends State<PeekStaggeredGridItem>
     super.didUpdateWidget(oldWidget);
     if (AppMotion.isTest) return;
     if (oldWidget.columns != widget.columns) {
-      if (!_settled) {
-        _triggerStaggeredWave();
-      }
+      _triggerStaggeredWave(cascadeSwitch: true);
     }
   }
 
-  void _triggerStaggeredWave({bool fromInit = false, bool tabReplay = false}) {
+  void _triggerStaggeredWave({
+    bool fromInit = false,
+    bool tabReplay = false,
+    bool cascadeSwitch = false,
+  }) {
     final controller = _controller;
     if (controller == null) return;
 
@@ -332,14 +460,18 @@ class _PeekStaggeredGridItemState extends State<PeekStaggeredGridItem>
     }
 
     final cols = widget.columns < 1 ? 1 : widget.columns;
-    final leadInMs = tabReplay ? 55 : (fromInit ? 45 : 0);
+    final leadInMs = tabReplay ? 45 : (fromInit ? 30 : 0);
     final int delayMs;
     if (widget.horizontal) {
-      delayMs = leadInMs + (batchIndex.clamp(0, 13) * 52).clamp(0, 480);
+      delayMs = leadInMs +
+          (batchIndex.clamp(0, 13) * (cascadeSwitch ? 22 : 44)).clamp(0, 320);
     } else {
       final row = batchIndex ~/ cols;
       final col = batchIndex % cols;
-      delayMs = leadInMs + ((row * 78) + (col * 52)).clamp(0, 620);
+      final rowDelay = cascadeSwitch ? 22 : 48;
+      final colDelay = cascadeSwitch ? 14 : 32;
+      delayMs = leadInMs +
+          ((row * rowDelay) + (col * colDelay)).clamp(0, cascadeSwitch ? 160 : 380);
     }
 
     // Start the stagger timer only after the synchronous layout/paint frame
@@ -466,11 +598,11 @@ class _PeekIndexedTransitionStackState
   Widget build(BuildContext context) {
     final enterDuration = AppMotion.responsive(
       context,
-      const Duration(milliseconds: 420),
+      const Duration(milliseconds: 300),
     );
     final exitDuration = AppMotion.responsive(
       context,
-      const Duration(milliseconds: 220),
+      const Duration(milliseconds: 180),
     );
 
     return ClipRect(
@@ -559,13 +691,13 @@ class _DestinationMotionLayerState extends State<_DestinationMotionLayer>
 
     if (widget.active) {
       _activationEpoch++;
-      _inactiveDy = widget.direction >= 0 ? 18.0 : -18.0;
-      _inactiveScale = 0.968;
+      _inactiveDy = widget.direction >= 0 ? 10.0 : -10.0;
+      _inactiveScale = 0.982;
       _offstage = false;
       _controller.forward(from: 0.0);
     } else {
-      _inactiveDy = widget.direction >= 0 ? -14.0 : 14.0;
-      _inactiveScale = 0.975;
+      _inactiveDy = widget.direction >= 0 ? -8.0 : 8.0;
+      _inactiveScale = 0.986;
       _controller.reverse(from: _controller.value.clamp(0.01, 1.0));
     }
   }
@@ -580,9 +712,14 @@ class _DestinationMotionLayerState extends State<_DestinationMotionLayer>
 
   @override
   Widget build(BuildContext context) {
-    final scopedChild = PeekTabTransitionScope(
-      activationEpoch: _activationEpoch,
-      child: RepaintBoundary(child: widget.child),
+    final scopedChild = TickerMode(
+      // Keep child tickers alive while the exit transition is still visible,
+      // and freeze them once the layer is completely dismissed offstage.
+      enabled: widget.active || !_offstage,
+      child: PeekTabTransitionScope(
+        activationEpoch: _activationEpoch,
+        child: RepaintBoundary(child: widget.child),
+      ),
     );
 
     if (AppMotion.isTest || widget.enterDuration == Duration.zero) {
@@ -893,82 +1030,431 @@ class _PeekSpatialTransitionState extends State<PeekSpatialTransition> {
 /// Backwards-compatible alias for [PeekSpatialPageRoute].
 typedef Peek3DPageRoute<T> = PeekSpatialPageRoute<T>;
 
-/// A smooth, high-fashion Shared-Axis Optical Morph Page Route.
+/// Configuration for gliding an origin avatar smoothly into a destination page
+/// slot inside [PeekPageRoute].
+class PeekAvatarFlightConfig {
+  const PeekAvatarFlightConfig({
+    required this.originRect,
+    required this.destination,
+    required this.avatar,
+    this.originCornerRadius = AppRadius.value,
+    this.destinationCornerRadius = AppRadius.value,
+    this.originCardToken,
+    this.allowReverseFlight = true,
+  });
+
+  final Rect originRect;
+  final Rect Function(Size screen, EdgeInsets safePadding) destination;
+  final Widget avatar;
+  final double originCornerRadius;
+  final double destinationCornerRadius;
+  final Object? originCardToken;
+  final bool allowReverseFlight;
+}
+
+/// Z-axis floating Glass Stage page route for secondary & utility destinations,
+/// with optional source-avatar continuity flight (Scheme C).
 class PeekPageRoute<T> extends PageRouteBuilder<T> {
   PeekPageRoute({
     required WidgetBuilder builder,
     super.settings,
-    super.transitionDuration = const Duration(milliseconds: 310),
+    this.avatarFlight,
+    super.transitionDuration = const Duration(milliseconds: 320),
     super.reverseTransitionDuration = const Duration(milliseconds: 240),
   }) : super(
          pageBuilder: (context, animation, secondaryAnimation) =>
              builder(context),
          transitionsBuilder: (context, animation, secondaryAnimation, child) {
            if (AppMotion.isTest) return child;
-
-           final enterCurved = CurvedAnimation(
-             parent: animation,
-             curve: const Cubic(0.19, 1.0, 0.22, 1.0),
-             reverseCurve: Curves.easeInCubic,
-           );
-
-           final fadeCurved = CurvedAnimation(
-             parent: animation,
-             curve: const Interval(0.0, 0.72, curve: Curves.easeOutCubic),
-             reverseCurve: Curves.easeInQuad,
-           );
-
-           final secCurved = CurvedAnimation(
-             parent: secondaryAnimation,
-             curve: PeekCurves.depthRecess,
-             reverseCurve: PeekCurves.spatialEnter,
-           );
-
-           final current = SlideTransition(
-             position: Tween<Offset>(
-               begin: const Offset(0.024, 0.0),
-               end: Offset.zero,
-             ).animate(enterCurved),
-             child: ScaleTransition(
-               scale: Tween<double>(begin: 0.96, end: 1.0).animate(enterCurved),
-               child: FadeTransition(
-                 opacity: fadeCurved,
-                 child: RepaintBoundary(child: child),
-               ),
-             ),
-           );
-
-           return AnimatedBuilder(
-             animation: secCurved,
-             builder: (context, currentChild) {
-               final secVal = secCurved.value;
-               if (secVal <= 0.001) return currentChild!;
-
-               final recessScale = 1.0 - (secVal * 0.045);
-               final recessDx = -14.0 * secVal;
-               return Transform.translate(
-                 offset: Offset(recessDx, 0.0),
-                 child: Transform.scale(
-                   scale: recessScale,
-                   alignment: Alignment.center,
-                   child: Stack(
-                     fit: StackFit.expand,
-                     children: [
-                       currentChild!,
-                       IgnorePointer(
-                         child: ColoredBox(
-                           color: Colors.black.withValues(alpha: secVal * 0.35),
-                         ),
-                       ),
-                     ],
-                   ),
-                 ),
-               );
-             },
-             child: current,
+           return _PeekGlassStageTransition(
+             animation: animation,
+             secondaryAnimation: secondaryAnimation,
+             avatarFlight: avatarFlight,
+             child: child,
            );
          },
        );
+
+  final PeekAvatarFlightConfig? avatarFlight;
+}
+
+class _PeekGlassStageTransition extends StatefulWidget {
+  const _PeekGlassStageTransition({
+    required this.animation,
+    required this.secondaryAnimation,
+    required this.child,
+    this.avatarFlight,
+  });
+
+  final Animation<double> animation;
+  final Animation<double> secondaryAnimation;
+  final PeekAvatarFlightConfig? avatarFlight;
+  final Widget child;
+
+  @override
+  State<_PeekGlassStageTransition> createState() =>
+      _PeekGlassStageTransitionState();
+}
+
+class _PeekGlassStageTransitionState extends State<_PeekGlassStageTransition> {
+  late CurvedAnimation _enterCurved;
+  late CurvedAnimation _fadeCurved;
+  late CurvedAnimation _secCurved;
+  final GlobalKey _stageChildKey = GlobalKey();
+  final ValueNotifier<bool> _flying = ValueNotifier<bool>(false);
+  final ValueNotifier<double> _scrollOffset = ValueNotifier<double>(0.0);
+  Size? _lastScreenSize;
+  EdgeInsets _lastSafePadding = EdgeInsets.zero;
+
+  static const double _handOffStart = 0.86;
+  static const double _startRadius = 22.0;
+
+  @override
+  void initState() {
+    super.initState();
+    _initAnimations();
+    widget.animation.addListener(_syncFlying);
+    _scrollOffset.addListener(_onScrollOffsetChanged);
+    _syncFlying();
+  }
+
+  void _initAnimations() {
+    _enterCurved = CurvedAnimation(
+      parent: widget.animation,
+      curve: PeekCurves.spatialEnter,
+      reverseCurve: const Cubic(0.32, 0.0, 0.22, 1.0),
+    );
+    _fadeCurved = CurvedAnimation(
+      parent: widget.animation,
+      curve: const Interval(0.0, 0.58, curve: Curves.easeOutCubic),
+      reverseCurve: const Interval(0.18, 1.0, curve: Curves.easeInCubic),
+    );
+    _secCurved = CurvedAnimation(
+      parent: widget.secondaryAnimation,
+      curve: PeekCurves.depthRecess,
+      reverseCurve: PeekCurves.spatialEnter,
+    );
+  }
+
+  void _disposeAnimations() {
+    _enterCurved.dispose();
+    _fadeCurved.dispose();
+    _secCurved.dispose();
+  }
+
+  @override
+  void didUpdateWidget(_PeekGlassStageTransition oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animation != widget.animation) {
+      oldWidget.animation.removeListener(_syncFlying);
+      widget.animation.addListener(_syncFlying);
+    }
+    if (oldWidget.animation != widget.animation ||
+        oldWidget.secondaryAnimation != widget.secondaryAnimation) {
+      _disposeAnimations();
+      _initAnimations();
+    }
+    _syncFlying();
+  }
+
+  @override
+  void dispose() {
+    widget.animation.removeListener(_syncFlying);
+    _scrollOffset.removeListener(_onScrollOffsetChanged);
+    final token = widget.avatarFlight?.originCardToken;
+    if (token != null && PeekSharedFlight.activeCardToken.value == token) {
+      PeekSharedFlight.activeCardToken.value = null;
+      PeekSharedFlight.cardFlightOpacity.value = 1.0;
+    }
+    _flying.dispose();
+    _scrollOffset.dispose();
+    _disposeAnimations();
+    super.dispose();
+  }
+
+  void _onScrollOffsetChanged() {
+    if (widget.animation.status == AnimationStatus.reverse) {
+      _syncFlying();
+    }
+  }
+
+  bool _computeReverseScrolledOut([Size? screen, EdgeInsets? padding]) {
+    final flight = widget.avatarFlight;
+    if (flight == null || widget.animation.status != AnimationStatus.reverse) {
+      return false;
+    }
+    final effectiveScreen = screen ?? _lastScreenSize;
+    if (effectiveScreen == null) {
+      return _scrollOffset.value > 140.0;
+    }
+    final shifted = flight
+        .destination(effectiveScreen, padding ?? _lastSafePadding)
+        .shift(Offset(0.0, -_scrollOffset.value));
+    return shifted.bottom <= 24.0;
+  }
+
+  double _computeSourceOpacity({required double raw, required bool isReverse}) {
+    if (isReverse) {
+      if (raw <= 0.02) return 1.0;
+      if (raw >= 0.20) return 0.0;
+      final t = ((0.20 - raw) / 0.18).clamp(0.0, 1.0);
+      return t * t * (3 - 2 * t);
+    } else {
+      if (raw >= 0.22) return 0.0;
+      final t = ((0.22 - raw) / 0.22).clamp(0.0, 1.0);
+      return t * t * (3 - 2 * t);
+    }
+  }
+
+  double _computeFlyerOpacity({required double raw, required bool isReverse}) {
+    if (isReverse) {
+      if (raw <= 0.02) return 0.0;
+      if (raw > _handOffStart) {
+        final t = ((0.999 - raw) / (0.999 - _handOffStart)).clamp(0.0, 1.0);
+        return t * t * (3 - 2 * t);
+      }
+      if (raw >= 0.18) return 1.0;
+      final t = ((raw - 0.02) / 0.16).clamp(0.0, 1.0);
+      return t * t * (3 - 2 * t);
+    } else {
+      if (raw < _handOffStart) return 1.0;
+      final t = ((0.999 - raw) / (0.999 - _handOffStart)).clamp(0.0, 1.0);
+      return t * t * (3 - 2 * t);
+    }
+  }
+
+  void _syncFlying() {
+    final flight = widget.avatarFlight;
+    if (flight == null) {
+      if (_flying.value) _flying.value = false;
+      return;
+    }
+
+    final raw = widget.animation.value;
+    final isReverse = widget.animation.status == AnimationStatus.reverse;
+    final scrolledOut = _computeReverseScrolledOut();
+    final canFly = !isReverse || (flight.allowReverseFlight && !scrolledOut);
+    final flying = canFly && raw < _handOffStart;
+    if (_flying.value != flying) {
+      _flying.value = flying;
+    }
+
+    final token = flight.originCardToken;
+    if (token != null) {
+      final activeInAir =
+          raw < 0.999 &&
+          canFly &&
+          (raw > 0.001 || widget.animation.status == AnimationStatus.forward);
+      if (activeInAir) {
+        if (PeekSharedFlight.activeCardToken.value != token) {
+          PeekSharedFlight.activeCardToken.value = token;
+        }
+        final cardOpacity = _computeSourceOpacity(
+          raw: raw,
+          isReverse: isReverse,
+        );
+        if ((PeekSharedFlight.cardFlightOpacity.value - cardOpacity).abs() >
+            0.005) {
+          PeekSharedFlight.cardFlightOpacity.value = cardOpacity;
+        }
+      } else {
+        if (PeekSharedFlight.activeCardToken.value == token) {
+          PeekSharedFlight.activeCardToken.value = null;
+        }
+        if (PeekSharedFlight.cardFlightOpacity.value != 1.0) {
+          PeekSharedFlight.cardFlightOpacity.value = 1.0;
+        }
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final flight = widget.avatarFlight;
+    final safePadding = MediaQuery.paddingOf(context);
+    _lastSafePadding = safePadding;
+
+    final scopedChild = PeekSharedFlight(
+      key: _stageChildKey,
+      flying: _flying,
+      routeAnimation: widget.animation,
+      scrollOffset: _scrollOffset,
+      child: RepaintBoundary(child: widget.child),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final screen = Size(constraints.maxWidth, constraints.maxHeight);
+        _lastScreenSize = screen;
+
+        return AnimatedBuilder(
+          animation: Listenable.merge([widget.animation, _secCurved]),
+          builder: (context, child) {
+            final raw = widget.animation.value;
+            final secVal = _secCurved.value;
+            if (raw >= 0.999 && secVal <= 0.001) {
+              return child!;
+            }
+
+            final isReverse = widget.animation.status == AnimationStatus.reverse;
+            final t = _enterCurved.value;
+            final fade = _fadeCurved.value.clamp(0.0, 1.0);
+
+            Widget stage = child!;
+            if (raw < 0.999) {
+              final scale = 0.92 + (0.08 * t);
+              final dy = (1.0 - t) * 22.0;
+              final radiusProgress = (raw / 0.65).clamp(0.0, 1.0);
+              final radius = _startRadius * (1.0 - radiusProgress);
+              final borderAlpha = 0.22 * (1.0 - t).clamp(0.0, 1.0);
+
+              stage = Transform.translate(
+                offset: Offset(0.0, dy),
+                child: Transform.scale(
+                  scale: scale,
+                  alignment: Alignment.center,
+                  child: Opacity(
+                    opacity: fade,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(radius),
+                        border: borderAlpha > 0.005
+                            ? Border.all(
+                                color: Colors.white.withValues(
+                                  alpha: borderAlpha,
+                                ),
+                                width: 1.2,
+                              )
+                            : null,
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(
+                              alpha: 0.48 * (1.0 - raw * 0.4),
+                            ),
+                            blurRadius: 28,
+                            spreadRadius: 1,
+                            offset: const Offset(0, 12),
+                          ),
+                        ],
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(radius),
+                        clipBehavior:
+                            radius < 0.5 ? Clip.none : Clip.antiAlias,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            // Deep obsidian wash stops transparent subpages from
+                            // bleeding underlying cards through while sliding in.
+                            const ColoredBox(color: Color(0xE60A0F1D)),
+                            stage,
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            if (secVal > 0.001) {
+              final recessScale = 1.0 - (secVal * 0.045);
+              stage = Transform.scale(
+                scale: recessScale,
+                alignment: Alignment.center,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    stage,
+                    IgnorePointer(
+                      child: ColoredBox(
+                        color: Colors.black.withValues(
+                          alpha: (secVal * 0.42).clamp(0.0, 1.0),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }
+
+            final scrolledOut = _computeReverseScrolledOut(screen, safePadding);
+            final canFly =
+                flight != null &&
+                raw < 0.999 &&
+                (!isReverse ||
+                    (flight.allowReverseFlight && !scrolledOut && raw > 0.02));
+            if (!canFly) {
+              return stage;
+            }
+
+            final flyerOpacity = _computeFlyerOpacity(
+              raw: raw,
+              isReverse: isReverse,
+            );
+            if (flyerOpacity <= 0.001) {
+              return stage;
+            }
+
+            final spatialT = isReverse
+                ? 1.0 - const Cubic(0.22, 0.70, 0.20, 1.0).transform(1.0 - raw)
+                : PeekCurves.spatialEnter.transform(raw);
+            final baseDest = flight.destination(screen, safePadding);
+            final dest = isReverse && _scrollOffset.value > 0.5
+                ? baseDest.shift(Offset(0.0, -_scrollOffset.value))
+                : baseDest;
+            final currentRect =
+                Rect.lerp(flight.originRect, dest, spatialT) ?? dest;
+            final currentRadius =
+                ui.lerpDouble(
+                  flight.originCornerRadius,
+                  flight.destinationCornerRadius,
+                  spatialT,
+                ) ??
+                flight.destinationCornerRadius;
+
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                stage,
+                Positioned.fromRect(
+                  key: const ValueKey('peek-avatar-flyer'),
+                  rect: currentRect,
+                  child: IgnorePointer(
+                    child: Opacity(
+                      opacity: flyerOpacity,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(currentRadius),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.36),
+                            width: 1.2,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.45),
+                              blurRadius: 16,
+                              offset: const Offset(0, 6),
+                            ),
+                          ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(currentRadius),
+                          clipBehavior: Clip.antiAlias,
+                          child: flight.avatar,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+          child: scopedChild,
+        );
+      },
+    );
+  }
 }
 
 /// Cinema Theater Mode Page Route for entering full-screen media playback.
@@ -986,52 +1472,109 @@ class TheatricalIrisPageRoute<T> extends PageRouteBuilder<T> {
              builder(context),
          transitionsBuilder: (context, animation, secondaryAnimation, child) {
            if (AppMotion.isTest) return child;
-
-           final enterCurved = CurvedAnimation(
-             parent: animation,
-             curve: PeekCurves.cinemaFade,
-             reverseCurve: Curves.easeInQuad,
-           );
-
-           final secCurved = CurvedAnimation(
-             parent: secondaryAnimation,
-             curve: PeekCurves.depthRecess,
-             reverseCurve: PeekCurves.spatialEnter,
-           );
-
-           final current = ColoredBox(
-             color: Colors.black,
-             child: ScaleTransition(
-               scale: Tween<double>(begin: 0.94, end: 1.0).animate(enterCurved),
-               child: FadeTransition(
-                 opacity: enterCurved,
-                 child: RepaintBoundary(child: child),
-               ),
-             ),
-           );
-
-           return AnimatedBuilder(
-             animation: secCurved,
-             builder: (context, currentChild) {
-               final secVal = secCurved.value;
-               if (secVal <= 0.001) return currentChild!;
-
-               return Stack(
-                 fit: StackFit.expand,
-                 children: [
-                   currentChild!,
-                   IgnorePointer(
-                     child: ColoredBox(
-                       color: Colors.black.withValues(alpha: secVal * 0.5),
-                     ),
-                   ),
-                 ],
-               );
-             },
-             child: current,
+           return _TheatricalIrisTransition(
+             animation: animation,
+             secondaryAnimation: secondaryAnimation,
+             child: child,
            );
          },
        );
+}
+
+class _TheatricalIrisTransition extends StatefulWidget {
+  const _TheatricalIrisTransition({
+    required this.animation,
+    required this.secondaryAnimation,
+    required this.child,
+  });
+
+  final Animation<double> animation;
+  final Animation<double> secondaryAnimation;
+  final Widget child;
+
+  @override
+  State<_TheatricalIrisTransition> createState() =>
+      _TheatricalIrisTransitionState();
+}
+
+class _TheatricalIrisTransitionState extends State<_TheatricalIrisTransition> {
+  late CurvedAnimation _enterCurved;
+  late CurvedAnimation _secCurved;
+
+  @override
+  void initState() {
+    super.initState();
+    _initAnimations();
+  }
+
+  void _initAnimations() {
+    _enterCurved = CurvedAnimation(
+      parent: widget.animation,
+      curve: PeekCurves.cinemaFade,
+      reverseCurve: Curves.easeInQuad,
+    );
+    _secCurved = CurvedAnimation(
+      parent: widget.secondaryAnimation,
+      curve: PeekCurves.depthRecess,
+      reverseCurve: PeekCurves.spatialEnter,
+    );
+  }
+
+  void _disposeAnimations() {
+    _enterCurved.dispose();
+    _secCurved.dispose();
+  }
+
+  @override
+  void didUpdateWidget(_TheatricalIrisTransition oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animation != widget.animation ||
+        oldWidget.secondaryAnimation != widget.secondaryAnimation) {
+      _disposeAnimations();
+      _initAnimations();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposeAnimations();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final current = ColoredBox(
+      color: Colors.black,
+      child: ScaleTransition(
+        scale: Tween<double>(begin: 0.94, end: 1.0).animate(_enterCurved),
+        child: FadeTransition(
+          opacity: _enterCurved,
+          child: RepaintBoundary(child: widget.child),
+        ),
+      ),
+    );
+
+    return AnimatedBuilder(
+      animation: _secCurved,
+      builder: (context, currentChild) {
+        final secVal = _secCurved.value;
+        if (secVal <= 0.001) return currentChild!;
+
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            currentChild!,
+            IgnorePointer(
+              child: ColoredBox(
+                color: Colors.black.withValues(alpha: secVal * 0.5),
+              ),
+            ),
+          ],
+        );
+      },
+      child: current,
+    );
+  }
 }
 
 /// Function aliases for smooth dialogs and sheets.
@@ -1053,25 +1596,74 @@ Future<T?> peekShowDialog<T>({
     pageBuilder: (context, animation, secondaryAnimation) => builder(context),
     transitionBuilder: (context, animation, secondaryAnimation, child) {
       if (AppMotion.isTest) return child;
-      final curvedAnimation = CurvedAnimation(
-        parent: animation,
+      return _PeekDialogTransition(animation: animation, child: child);
+    },
+  );
+}
+
+class _PeekDialogTransition extends StatefulWidget {
+  const _PeekDialogTransition({required this.animation, required this.child});
+
+  final Animation<double> animation;
+  final Widget child;
+
+  @override
+  State<_PeekDialogTransition> createState() => _PeekDialogTransitionState();
+}
+
+class _PeekDialogTransitionState extends State<_PeekDialogTransition> {
+  late CurvedAnimation _curvedAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _curvedAnimation = CurvedAnimation(
+      parent: widget.animation,
+      curve: PeekCurves.springSnap,
+      reverseCurve: Curves.easeInCubic,
+    );
+  }
+
+  @override
+  void didUpdateWidget(_PeekDialogTransition oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animation != widget.animation) {
+      _curvedAnimation.dispose();
+      _curvedAnimation = CurvedAnimation(
+        parent: widget.animation,
         curve: PeekCurves.springSnap,
         reverseCurve: Curves.easeInCubic,
       );
-      final val = curvedAnimation.value;
-      final scale = 0.88 + (val * 0.12);
-      final dy = (1.0 - val) * 18.0;
-      final opacity = animation.value.clamp(0.0, 1.0);
+    }
+  }
 
-      return Transform.translate(
-        offset: Offset(0.0, dy),
-        child: Transform.scale(
-          scale: scale,
-          child: Opacity(opacity: opacity, child: child),
-        ),
-      );
-    },
-  );
+  @override
+  void dispose() {
+    _curvedAnimation.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: widget.animation,
+      builder: (context, child) {
+        final val = _curvedAnimation.value;
+        final scale = 0.88 + (val * 0.12);
+        final dy = (1.0 - val) * 18.0;
+        final opacity = widget.animation.value.clamp(0.0, 1.0);
+
+        return Transform.translate(
+          offset: Offset(0.0, dy),
+          child: Transform.scale(
+            scale: scale,
+            child: Opacity(opacity: opacity, child: child),
+          ),
+        );
+      },
+      child: widget.child,
+    );
+  }
 }
 
 /// Shows a bottom sheet panel with velvety spring slide transition and cascading depth awareness.

@@ -109,7 +109,7 @@ class _QuickConnectDialogState extends State<QuickConnectDialog> {
               const SizedBox(height: 20),
               Text(
                 _error!,
-                style: const TextStyle(color: Colors.redAccent),
+                style: const TextStyle(color: AppColors.error),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 20),
@@ -126,7 +126,7 @@ class _QuickConnectDialogState extends State<QuickConnectDialog> {
                 ),
                 decoration: BoxDecoration(
                   color: AppColors.spotlight.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: AppRadius.borderCard,
                   border: Border.all(
                     color: AppColors.spotlight.withValues(alpha: 0.4),
                   ),
@@ -147,7 +147,7 @@ class _QuickConnectDialogState extends State<QuickConnectDialog> {
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: AppRadius.borderCard,
                 ),
                 child: QrImageView(
                   data: qrData,

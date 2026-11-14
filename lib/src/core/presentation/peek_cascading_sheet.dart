@@ -161,46 +161,113 @@ class PeekCascadingSheetRoute<T> extends PopupRoute<T> {
     Widget child,
   ) {
     if (AppMotion.isTest) return child;
+    return _PeekCascadingSheetTransition(
+      animation: animation,
+      secondaryAnimation: secondaryAnimation,
+      child: child,
+    );
+  }
+}
 
-    final enterCurved = CurvedAnimation(
-      parent: animation,
+class _PeekCascadingSheetTransition extends StatefulWidget {
+  const _PeekCascadingSheetTransition({
+    required this.animation,
+    required this.secondaryAnimation,
+    required this.child,
+  });
+
+  final Animation<double> animation;
+  final Animation<double> secondaryAnimation;
+  final Widget child;
+
+  @override
+  State<_PeekCascadingSheetTransition> createState() =>
+      _PeekCascadingSheetTransitionState();
+}
+
+class _PeekCascadingSheetTransitionState
+    extends State<_PeekCascadingSheetTransition> {
+  late CurvedAnimation _enterCurved;
+  late CurvedAnimation _secCurved;
+
+  @override
+  void initState() {
+    super.initState();
+    _initAnimations();
+  }
+
+  void _initAnimations() {
+    _enterCurved = CurvedAnimation(
+      parent: widget.animation,
       curve: PeekCurves.spatialEnter,
       reverseCurve: Curves.easeInQuad,
     );
-
-    final secCurved = CurvedAnimation(
-      parent: secondaryAnimation,
+    _secCurved = CurvedAnimation(
+      parent: widget.secondaryAnimation,
       curve: PeekCurves.depthRecess,
       reverseCurve: PeekCurves.spatialEnter,
     );
+  }
 
+  void _disposeAnimations() {
+    _enterCurved.dispose();
+    _secCurved.dispose();
+  }
+
+  @override
+  void didUpdateWidget(_PeekCascadingSheetTransition oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animation != widget.animation ||
+        oldWidget.secondaryAnimation != widget.secondaryAnimation) {
+      _disposeAnimations();
+      _initAnimations();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposeAnimations();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final current = SlideTransition(
       position: Tween<Offset>(
         begin: const Offset(0, 0.08),
         end: Offset.zero,
-      ).animate(enterCurved),
+      ).animate(_enterCurved),
       child: FadeTransition(
-        opacity: enterCurved,
-        child: RepaintBoundary(child: child),
+        opacity: _enterCurved,
+        child: RepaintBoundary(child: widget.child),
       ),
     );
 
     return AnimatedBuilder(
-      animation: secCurved,
+      animation: _secCurved,
       builder: (context, currentChild) {
-        final secVal = secCurved.value;
+        final secVal = _secCurved.value;
         if (secVal <= 0.001) return currentChild!;
 
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            currentChild!,
-            IgnorePointer(
-              child: ColoredBox(
-                color: Colors.black.withValues(alpha: secVal * 0.35),
-              ),
+        final recessScale = 1.0 - (secVal * 0.045);
+        final recessDy = -14.0 * secVal;
+        return Transform.translate(
+          offset: Offset(0.0, recessDy),
+          child: Transform.scale(
+            scale: recessScale,
+            alignment: Alignment.topCenter,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                currentChild!,
+                IgnorePointer(
+                  child: ColoredBox(
+                    color: Colors.black.withValues(alpha: secVal * 0.35),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         );
       },
       child: current,

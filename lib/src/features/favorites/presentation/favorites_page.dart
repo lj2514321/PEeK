@@ -1,12 +1,12 @@
 import 'package:embyplayer/src/app/glass.dart';
 import 'package:embyplayer/src/app/theme.dart';
 import 'package:embyplayer/src/core/network/network_providers.dart';
-import 'package:embyplayer/src/core/presentation/peek_3d_card.dart';
 import 'package:embyplayer/src/core/presentation/peek_media_image.dart';
+import 'package:embyplayer/src/core/presentation/peek_media_poster_card.dart';
 import 'package:embyplayer/src/core/presentation/peek_motion.dart';
+import 'package:embyplayer/src/core/presentation/peek_page_header.dart';
 import 'package:embyplayer/src/core/presentation/peek_smooth_scroll.dart';
 import 'package:embyplayer/src/app/app_routes.dart';
-import 'package:embyplayer/src/app/peek_detail_prewarm.dart';
 import 'package:embyplayer/src/features/people/domain/actor_favorite.dart';
 import 'package:embyplayer/src/features/people/presentation/actor_favorites_provider.dart';
 import 'package:embyplayer/src/features/servers/data/media_library_service.dart';
@@ -516,52 +516,21 @@ class _FavoritesHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 56,
-          height: 56,
-          decoration: BoxDecoration(
-            color: AppColors.spotlight.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: const Icon(
-            Icons.favorite_rounded,
-            color: AppColors.spotlight,
-            size: 27,
-          ),
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'YOUR COLLECTION',
-                style: Theme.of(context).textTheme.labelSmall,
-              ),
-              const SizedBox(height: 7),
-              Text('我的收藏', style: Theme.of(context).textTheme.headlineMedium),
-              const SizedBox(height: 5),
-              Text(
-                '$count 项内容 · ${account.server.name}',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            ],
-          ),
-        ),
-        IconButton.filledTonal(
-          tooltip: '刷新收藏',
-          onPressed: loading ? null : onRefresh,
-          icon: loading
-              ? const SizedBox.square(
-                  dimension: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.refresh_rounded),
-        ),
-      ],
+    return PeekPageHeader(
+      eyebrow: 'YOUR COLLECTION',
+      title: '我的收藏',
+      subtitle: '$count 项内容 · ${account.server.name}',
+      leadingIcon: Icons.favorite_rounded,
+      trailing: IconButton.filledTonal(
+        tooltip: '刷新收藏',
+        onPressed: loading ? null : onRefresh,
+        icon: loading
+            ? const SizedBox.square(
+                dimension: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.refresh_rounded),
+      ),
     );
   }
 }
@@ -585,137 +554,41 @@ class _FavoriteMediaCard extends StatelessWidget {
         ? 0.0
         : (item.resumePosition.inMilliseconds / item.runTime!.inMilliseconds)
               .clamp(0.0, 1.0);
-    return Semantics(
-      button: true,
-      label: '查看 ${item.name} 详情',
-      child: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: AppGlass.decoration(radius: AppRadius.value),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Peek3DCard(
-                onTap: onOpen,
-                onHoverIntent: () =>
-                    PeekDetailPrewarm.schedule(context, item: item),
-                borderRadius: AppRadius.value,
-                child: Material(
-                  key: ValueKey('favorite-card-${item.id}'),
-                  color: AppColors.surfaceLow,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: AppRadius.borderRadius,
-                    side: BorderSide(
-                      color: Colors.white.withValues(alpha: 0.20),
-                      width: 1,
-                    ),
+    return PeekMediaPosterCard(
+      item: item,
+      cardKey: ValueKey('favorite-card-${item.id}'),
+      semanticLabel: '查看 ${item.name} 详情',
+      subtitle: _metadata(item),
+      onTap: onOpen,
+      progress: progress,
+      topLeftOverlay: item.played ? const PeekPlayedBadge() : null,
+      topRightOverlay: Tooltip(
+        message: '从收藏移除',
+        child: Material(
+          color: Colors.black.withValues(alpha: 0.56),
+          shape: AppRadius.shape,
+          child: IconButton(
+            key: ValueKey('remove-favorite-${item.id}'),
+            onPressed: updating ? null : onRemove,
+            icon: updating
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(
+                    Icons.favorite_rounded,
+                    color: AppColors.favoriteRose,
+                    size: 20,
                   ),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: onOpen,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        PeekMediaImage(
-                          uri: item.imageUri,
-                          headers: item.imageHeaders,
-                          kind: PeekMediaImageKind.poster,
-                          fit: BoxFit.cover,
-                          placeholderIcon: _kindIcon(item.kind),
-                        ),
-                        Positioned(
-                          top: 6,
-                          right: 6,
-                          child: Tooltip(
-                            message: '从收藏移除',
-                            child: Material(
-                              color: Colors.black.withValues(alpha: 0.56),
-                              shape: AppRadius.shape,
-                              child: IconButton(
-                                key: ValueKey('remove-favorite-${item.id}'),
-                                onPressed: updating ? null : onRemove,
-                                icon: updating
-                                    ? const SizedBox.square(
-                                        dimension: 18,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      )
-                                    : const Icon(
-                                        Icons.favorite_rounded,
-                                        color: Color(0xFFFF6B8A),
-                                        size: 20,
-                                      ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        if (item.played)
-                          Positioned(
-                            top: 10,
-                            left: 10,
-                            child: Container(
-                              width: 28,
-                              height: 28,
-                              decoration: const BoxDecoration(
-                                color: AppColors.success,
-                                borderRadius: AppRadius.borderRadius,
-                              ),
-                              child: const Icon(
-                                Icons.check_rounded,
-                                color: AppColors.canvas,
-                                size: 18,
-                              ),
-                            ),
-                          ),
-                        if (progress > 0 && progress < 1)
-                          Positioned(
-                            left: 8,
-                            right: 8,
-                            bottom: 8,
-                            child: ClipRRect(
-                              borderRadius: AppRadius.borderRadius,
-                              child: LinearProgressIndicator(
-                                value: progress,
-                                minHeight: 4,
-                                backgroundColor: Colors.black54,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2),
-              child: Text(
-                item.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
-                ),
-              ),
-            ),
-            const SizedBox(height: 3),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2),
-              child: Text(
-                _metadata(item),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: AppColors.textTertiary,
-                  fontSize: 11,
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
+      ),
+      artwork: PeekMediaImage(
+        uri: item.imageUri,
+        headers: item.imageHeaders,
+        kind: PeekMediaImageKind.poster,
+        fit: BoxFit.cover,
+        placeholderIcon: _kindIcon(item.kind),
       ),
     );
   }
@@ -845,14 +718,14 @@ String _kindLabel(MediaItemKind kind) {
 
 IconData _kindIcon(MediaItemKind kind) {
   return switch (kind) {
-    MediaItemKind.movie => Icons.movie_outlined,
-    MediaItemKind.series => Icons.live_tv_outlined,
-    MediaItemKind.season => Icons.video_collection_outlined,
-    MediaItemKind.episode => Icons.smart_display_outlined,
+    MediaItemKind.movie => Icons.movie_rounded,
+    MediaItemKind.series => Icons.live_tv_rounded,
+    MediaItemKind.season => Icons.video_collection_rounded,
+    MediaItemKind.episode => Icons.smart_display_rounded,
     MediaItemKind.video => Icons.play_circle_outline_rounded,
     MediaItemKind.audio => Icons.audiotrack_rounded,
     MediaItemKind.person => Icons.person_outline_rounded,
-    MediaItemKind.folder => Icons.folder_outlined,
+    MediaItemKind.folder => Icons.folder_rounded,
   };
 }
 
@@ -864,40 +737,45 @@ class _FavoriteActorChipCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.surfaceLow,
-      borderRadius: BorderRadius.circular(16),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              SizedBox.square(
-                dimension: 52,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: PeekMediaImage(
-                    uri: actor.imageUri,
-                    headers: actor.imageHeaders,
-                    kind: PeekMediaImageKind.person,
-                    placeholderBackground: AppColors.surfaceHigh,
+    return PeekTapAnchor(
+      cornerRadius: AppRadius.menu,
+      child: Material(
+        color: AppColors.surfaceLow,
+        borderRadius: AppRadius.borderCard,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                PeekTapAnchorTarget(
+                  child: SizedBox.square(
+                    dimension: 52,
+                    child: ClipRRect(
+                      borderRadius: AppRadius.borderMenu,
+                      child: PeekMediaImage(
+                        uri: actor.imageUri,
+                        headers: actor.imageHeaders,
+                        kind: PeekMediaImageKind.person,
+                        placeholderBackground: AppColors.surfaceHigh,
+                      ),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                actor.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 12,
+                const SizedBox(height: 6),
+                Text(
+                  actor.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 12,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

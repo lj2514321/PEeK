@@ -1,5 +1,6 @@
 import 'package:embyplayer/src/app/app_routes.dart';
 import 'package:embyplayer/src/app/theme.dart';
+import 'package:embyplayer/src/core/presentation/peek_page_header.dart';
 import 'package:embyplayer/src/core/presentation/peek_smooth_scroll.dart';
 import 'package:embyplayer/src/features/download/data/download_manager_service.dart';
 import 'package:embyplayer/src/features/player/domain/playback_plan.dart';
@@ -105,14 +106,23 @@ class _DownloadsPageState extends State<DownloadsPage>
               ).formattedSpeed
             : '';
 
+        final compact = MediaQuery.sizeOf(context).width < 720;
+        final horizontalPadding = PeekPageSpacing.horizontal(context);
+
         return Scaffold(
           backgroundColor: Colors.transparent,
           body: Padding(
-            padding: const EdgeInsets.fromLTRB(32, 28, 32, 32),
+            padding: EdgeInsets.fromLTRB(
+              horizontalPadding,
+              24,
+              horizontalPadding,
+              24,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _buildHeader(
+                  compact: compact,
                   downloadingCount: downloadingTasks.length,
                   completedCount: completedTasks.length,
                   totalCompletedBytes: totalCompletedBytes,
@@ -142,112 +152,72 @@ class _DownloadsPageState extends State<DownloadsPage>
   }
 
   Widget _buildHeader({
+    required bool compact,
     required int downloadingCount,
     required int completedCount,
     required int totalCompletedBytes,
     required String speedFormatted,
   }) {
-    return Row(
-      children: [
+    final trailingWidgets = <Widget>[
+      if (speedFormatted.isNotEmpty)
         Container(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
-            color: AppColors.spotlight.withValues(alpha: 0.15),
-            shape: BoxShape.circle,
+            color: AppColors.cyan.withValues(alpha: 0.15),
+            borderRadius: AppRadius.borderButton,
           ),
-          child: const Icon(
-            Icons.downloading_rounded,
-            color: AppColors.spotlight,
-            size: 26,
-          ),
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                children: [
-                  const Text(
-                    '离线下载中心',
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  if (speedFormatted.isNotEmpty)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.cyan.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.arrow_downward_rounded,
-                            size: 14,
-                            color: AppColors.cyan,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            speedFormatted,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.cyan,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
+              const Icon(
+                Icons.arrow_downward_rounded,
+                size: 14,
+                color: AppColors.cyan,
               ),
-              const SizedBox(height: 4),
+              const SizedBox(width: 4),
               Text(
-                '已缓存离线空间：${DownloadTaskItem.formatBytes(totalCompletedBytes)} · 无网环境直读本地文件流',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: AppColors.textSecondary.withValues(alpha: 0.9),
+                speedFormatted,
+                style: const TextStyle(
+                  fontFamily: 'Cascadia Mono',
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.cyan,
                 ),
               ),
             ],
           ),
         ),
-        if (downloadingCount > 0) ...[
-          OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: Colors.white70,
-              side: const BorderSide(color: Colors.white24),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-            icon: const Icon(Icons.pause_rounded, size: 16),
-            label: const Text('全部暂停'),
-            onPressed: () => _manager.pauseAll(),
-          ),
-          const SizedBox(width: 10),
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.spotlight,
-              foregroundColor: AppColors.onSpotlight,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-            icon: const Icon(Icons.play_arrow_rounded, size: 16),
-            label: const Text('全部开始'),
-            onPressed: () => _manager.resumeAll(),
-          ),
-        ],
+      if (downloadingCount > 0) ...[
+        if (speedFormatted.isNotEmpty) const SizedBox(width: 10),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.pause_rounded, size: 16),
+          label: const Text('全部暂停'),
+          onPressed: () => _manager.pauseAll(),
+        ),
+        const SizedBox(width: 10),
+        FilledButton.icon(
+          icon: const Icon(Icons.play_arrow_rounded, size: 16),
+          label: const Text('全部开始'),
+          onPressed: () => _manager.resumeAll(),
+        ),
       ],
+    ];
+
+    return PeekPageHeader(
+      eyebrow: 'OFFLINE QUEUE',
+      title: '离线下载中心',
+      subtitle:
+          '已缓存离线空间：${DownloadTaskItem.formatBytes(totalCompletedBytes)} · 无网环境直读本地文件流',
+      leadingIcon: Icons.downloading_rounded,
+      compact: compact,
+      trailing: trailingWidgets.isEmpty
+          ? null
+          : Wrap(
+              spacing: 0,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: trailingWidgets,
+            ),
     );
   }
 
@@ -259,13 +229,13 @@ class _DownloadsPageState extends State<DownloadsPage>
       height: 44,
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.05),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppRadius.borderInput,
       ),
       child: TabBar(
         controller: _tabController,
         indicator: BoxDecoration(
           color: AppColors.spotlight.withValues(alpha: 0.22),
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: AppRadius.borderButton,
           border: Border.all(
             color: AppColors.spotlight.withValues(alpha: 0.6),
             width: 1.5,
@@ -342,7 +312,7 @@ class _DownloadsPageState extends State<DownloadsPage>
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.04),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: AppRadius.borderCard,
         border: Border.all(color: Colors.white10),
       ),
       child: Column(
@@ -368,7 +338,7 @@ class _DownloadsPageState extends State<DownloadsPage>
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                 decoration: BoxDecoration(
                   color: statusColor.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: AppRadius.borderMicro,
                 ),
                 child: Text(
                   task.status.label,
@@ -496,7 +466,7 @@ class _DownloadsPageState extends State<DownloadsPage>
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.04),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: AppRadius.borderCard,
         border: Border.all(color: Colors.white10),
       ),
       child: Row(
@@ -505,7 +475,7 @@ class _DownloadsPageState extends State<DownloadsPage>
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
               color: AppColors.success.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: AppRadius.borderButton,
             ),
             child: const Icon(
               Icons.check_circle_rounded,
@@ -539,20 +509,17 @@ class _DownloadsPageState extends State<DownloadsPage>
             ),
           ),
           const SizedBox(width: 12),
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.spotlight,
-              foregroundColor: AppColors.onSpotlight,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.spotlight,
+              side: BorderSide(
+                color: AppColors.spotlight.withValues(alpha: 0.45),
               ),
+              minimumSize: const Size(0, 40),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             ),
             icon: const Icon(Icons.play_arrow_rounded, size: 18),
-            label: const Text(
-              '播放',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
+            label: const Text('播放'),
             onPressed: () => _playTask(task),
           ),
           const SizedBox(width: 8),

@@ -1,7 +1,7 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui';
 
-import 'package:embyplayer/src/app/app_chrome.dart';
 import 'package:embyplayer/src/app/app_routes.dart';
 import 'package:embyplayer/src/app/glass.dart';
 import 'package:embyplayer/src/app/theme.dart';
@@ -11,6 +11,7 @@ import 'package:embyplayer/src/core/presentation/peek_horizontal_rail.dart';
 import 'package:embyplayer/src/core/presentation/peek_media_image.dart';
 import 'package:embyplayer/src/core/presentation/peek_motion.dart';
 import 'package:embyplayer/src/core/presentation/peek_smooth_scroll.dart';
+import 'package:embyplayer/src/core/presentation/peek_subpage_top_bar.dart';
 import 'package:embyplayer/src/features/details/presentation/detail_hero_layout.dart';
 import 'package:embyplayer/src/features/details/presentation/identify_dialog.dart';
 import 'package:embyplayer/src/features/details/presentation/person_works_page.dart';
@@ -23,7 +24,6 @@ import 'package:embyplayer/src/features/library/presentation/media_library_page.
 import 'package:embyplayer/src/features/servers/data/media_library_service.dart';
 import 'package:embyplayer/src/features/servers/domain/media_item.dart';
 import 'package:embyplayer/src/features/servers/domain/server.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -78,8 +78,9 @@ class _MediaDetailPageState extends ConsumerState<MediaDetailPage> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         Navigator.of(context).pushReplacement(
-          Peek3DPageRoute(
-            builder: (_) => PersonWorksPage(
+          PeekPageRoute(
+            transitionDuration: Duration.zero,
+            builder: (routeContext) => PersonWorksPage(
               account: widget.account!,
               person: MediaPerson(
                 id: widget.initialItem.id,
@@ -88,12 +89,11 @@ class _MediaDetailPageState extends ConsumerState<MediaDetailPage> {
                 imageUri: widget.initialItem.imageUri,
                 imageHeaders: widget.initialItem.imageHeaders,
               ),
-              onOpen: (work) => Navigator.of(context).pushReplacement(
-                Peek3DPageRoute(
-                  builder: (_) => MediaDetailPage(
-                    account: widget.account,
-                    initialItem: work,
-                  ),
+              onOpen: (work) => unawaited(
+                AppRoutes.openMediaDetail(
+                  routeContext,
+                  account: widget.account,
+                  item: work,
                 ),
               ),
             ),
@@ -577,14 +577,11 @@ class _MediaDetailPageState extends ConsumerState<MediaDetailPage> {
   Future<void> _openPerson(MediaPerson person) async {
     final account = widget.account;
     if (account == null) return;
-    await Navigator.of(context).push<void>(
-      Peek3DPageRoute(
-        builder: (context) => PersonWorksPage(
-          account: account,
-          person: person,
-          onOpen: _openPersonWork,
-        ),
-      ),
+    await AppRoutes.openPersonWorks(
+      context,
+      account: account,
+      person: person,
+      onOpen: _openPersonWork,
     );
   }
 
@@ -615,7 +612,7 @@ class _MediaDetailPageState extends ConsumerState<MediaDetailPage> {
             : () {
                 Navigator.of(dialogContext).pop();
                 Navigator.of(context).push<void>(
-                  Peek3DPageRoute(
+                  PeekPageRoute(
                     builder: (context) => MediaLibraryPage(
                       account: widget.account,
                       initialTag: tag,
@@ -660,10 +657,17 @@ class _MediaDetailPageState extends ConsumerState<MediaDetailPage> {
       },
       child: Scaffold(
         backgroundColor: AppColors.canvas,
-        body: AmbientBackdrop(
-          child: Stack(
-            children: [
-              PeekSmoothScroll(
+        body: Stack(
+          children: [
+            Positioned.fill(
+              child: IgnorePointer(
+                child: _DetailStageBackdrop(
+                  item: _item,
+                  scrollController: _scrollController,
+                ),
+              ),
+            ),
+            PeekSmoothScroll(
                 controller: _scrollController,
                 child: CustomScrollView(
                   controller: _scrollController,
@@ -705,11 +709,11 @@ class _MediaDetailPageState extends ConsumerState<MediaDetailPage> {
                         end: 0.72,
                         slideY: 18.0,
                         child: Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 1240),
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(24, 0, 24, 64),
-                              child: Column(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 1240),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(24, 24, 24, 64),
+                            child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
                                   if (_detailError != null)
@@ -864,8 +868,7 @@ class _MediaDetailPageState extends ConsumerState<MediaDetailPage> {
             ],
           ),
         ),
-      ),
-    );
+      );
   }
 }
 
@@ -882,125 +885,10 @@ class _DetailFloatingNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rightMargin = defaultTargetPlatform == TargetPlatform.windows
-        ? AppChrome.windowControlsWidth + 10.0
-        : 16.0;
-    return SafeArea(
-      bottom: false,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(0, 0, rightMargin, 0),
-        child: TweenAnimationBuilder<double>(
-          tween: Tween(end: showTitle ? 1.0 : 0.0),
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
-          builder: (context, t, _) {
-            return Container(
-              height: 54,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Colors.white.withValues(alpha: 0.18 * t),
-                    Colors.white.withValues(alpha: 0.06 * t),
-                  ],
-                ),
-                borderRadius: AppRadius.borderRadius,
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.32 * t),
-                  width: 1.2,
-                ),
-                boxShadow: t > 0.02
-                    ? [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.28 * t),
-                          blurRadius: 28,
-                          offset: const Offset(0, 10),
-                        ),
-                      ]
-                    : const [],
-              ),
-              child: Builder(
-                builder: (context) {
-                  final barContent = Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: Row(
-                      children: [
-                        // Floating Back Button
-                        Container(
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(
-                              alpha: 0.14 + (0.06 * (1 - t)),
-                            ),
-                            borderRadius: AppRadius.borderRadius,
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.30),
-                              width: 1,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(
-                                  alpha: 0.28 * (1 - t),
-                                ),
-                                blurRadius: 12,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
-                          ),
-                          child: IconButton(
-                            tooltip: '返回',
-                            padding: EdgeInsets.zero,
-                            icon: const Icon(
-                              Icons.arrow_back_rounded,
-                              color: Colors.white,
-                              size: 20,
-                            ),
-                            onPressed: onBack,
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-
-                        // Scrolled-in Title
-                        Expanded(
-                          child: IgnorePointer(
-                            ignoring: !showTitle,
-                            child: Opacity(
-                              opacity: t,
-                              child: Text(
-                                item.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 15,
-                                  color: Colors.white,
-                                  letterSpacing: -0.2,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                  if (t <= 0.01) {
-                    return barContent;
-                  }
-                  return ClipRRect(
-                    borderRadius: AppRadius.borderRadius,
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
-                      child: barContent,
-                    ),
-                  );
-                },
-              ),
-            );
-          },
-        ),
-      ),
+    return PeekSubpageTopBar(
+      title: item.name,
+      showGlass: showTitle,
+      onBack: onBack,
     );
   }
 }
@@ -1050,49 +938,6 @@ class _DetailHero extends StatelessWidget {
   Widget build(BuildContext context) {
     return Stack(
       children: [
-        // The hero is the poster, so the page borrows its palette instead of
-        // showing a second, unrelated still: the artwork itself, blurred past
-        // recognition. `RepaintBoundary` keeps the blur to one rasterisation
-        // per page (route transitions only transform the finished layer).
-        Positioned.fill(
-          child: RepaintBoundary(child: _AmbientBloom(item: item)),
-        ),
-        // Horizontal veil: solid under the copy column, open towards the poster.
-        Positioned.fill(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-                colors: [
-                  AppColors.canvas.withValues(alpha: 0.92),
-                  AppColors.canvas.withValues(alpha: 0.72),
-                  AppColors.canvas.withValues(alpha: 0.38),
-                ],
-                stops: const [0.0, 0.46, 1.0],
-              ),
-            ),
-          ),
-        ),
-        // Vertical veil: keeps the floating nav bar readable, then dissolves
-        // the hero into the canvas so the sections below start on solid ground.
-        Positioned.fill(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  AppColors.canvas.withValues(alpha: 0.35),
-                  AppColors.canvas.withValues(alpha: 0.86),
-                  AppColors.canvas,
-                ],
-                stops: const [0.0, 0.78, 1.0],
-              ),
-            ),
-          ),
-        ),
-
         // Hero Info Area
         Center(
           child: ConstrainedBox(
@@ -1178,6 +1023,133 @@ class _DetailHero extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+BoxDecoration _detailCardDecoration({
+  Color? glowColor,
+  double borderOpacity = 0.15,
+}) {
+  return AppGlass.visionOSDecoration(
+    tint: AppColors.canvasLift.withValues(alpha: 0.52),
+    elevated: true,
+    glowColor: glowColor ?? AppColors.indigo.withValues(alpha: 0.10),
+    borderOpacity: borderOpacity,
+    topSheenOpacity: 0.08,
+    bottomSheenOpacity: 0.02,
+  );
+}
+
+/// Unified single-stage ambient backdrop for [MediaDetailPage].
+///
+/// Replaces nested full-screen [AmbientBackdrop] + hard-bottomed Hero veils
+/// with one continuous poster-palette glow that glides smoothly upward on
+/// scroll and feathers gradually into [AppColors.canvas] well below the hero,
+/// eliminating any Sliver-boundary seam.
+class _DetailStageBackdrop extends StatelessWidget {
+  const _DetailStageBackdrop({
+    required this.item,
+    required this.scrollController,
+  });
+
+  final MediaItem item;
+  final ScrollController scrollController;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final viewportHeight = constraints.maxHeight.isFinite
+            ? constraints.maxHeight
+            : 820.0;
+        final stageHeight = math.max(viewportHeight * 0.88, 820.0);
+
+        final stage = RepaintBoundary(
+          child: SizedBox(
+            height: stageHeight,
+            width: double.infinity,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                _AmbientBloom(item: item),
+                // Subtle top-right projector-indigo lift so dark posters retain
+                // spatial depth without introducing bottom-half brightness spikes.
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: const Alignment(0.56, -0.32),
+                      radius: 0.95,
+                      colors: [
+                        AppColors.indigo.withValues(alpha: 0.12),
+                        Colors.transparent,
+                      ],
+                    ),
+                  ),
+                ),
+                // Horizontal veil: keeps hero copy crisp on the left, opens toward poster.
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                      colors: [
+                        AppColors.canvas.withValues(alpha: 0.88),
+                        AppColors.canvas.withValues(alpha: 0.60),
+                        AppColors.canvas.withValues(alpha: 0.24),
+                      ],
+                      stops: const [0.0, 0.46, 1.0],
+                    ),
+                  ),
+                ),
+                // Long vertical feather: preserves floating nav readability at top,
+                // blooms behind the hero, then settles seamlessly into AppColors.canvas.
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        AppColors.canvas.withValues(alpha: 0.28),
+                        AppColors.canvas.withValues(alpha: 0.36),
+                        AppColors.canvas.withValues(alpha: 0.68),
+                        AppColors.canvas.withValues(alpha: 0.94),
+                        AppColors.canvas,
+                      ],
+                      stops: const [0.0, 0.32, 0.64, 0.86, 1.0],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+
+        return AnimatedBuilder(
+          animation: scrollController,
+          builder: (context, cachedStage) {
+            final offset =
+                scrollController.hasClients &&
+                    scrollController.positions.length == 1
+                ? math.max(0.0, scrollController.offset)
+                : 0.0;
+            final shift = -(offset * 0.28).clamp(0.0, stageHeight);
+            return Stack(
+              clipBehavior: Clip.hardEdge,
+              children: [
+                Positioned(
+                  top: shift,
+                  left: 0,
+                  right: 0,
+                  height: stageHeight,
+                  child: cachedStage!,
+                ),
+              ],
+            );
+          },
+          child: stage,
+        );
+      },
     );
   }
 }
@@ -2110,10 +2082,9 @@ class _EpisodePickerSection extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(24),
-      decoration: AppGlass.visionOSDecoration(
-        elevated: true,
-        glowColor: const Color(0x304A90E2),
-        borderOpacity: 0.25,
+      decoration: _detailCardDecoration(
+        glowColor: const Color(0x224A90E2),
+        borderOpacity: 0.16,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2446,11 +2417,7 @@ class _OverviewCardState extends State<_OverviewCard> {
 
     return Container(
       padding: const EdgeInsets.all(24),
-      decoration: AppGlass.visionOSDecoration(
-        elevated: true,
-        glowColor: const Color(0x204A90E2),
-        borderOpacity: 0.22,
-      ),
+      decoration: _detailCardDecoration(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -2679,11 +2646,7 @@ class _MediaSpecsCard extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.all(24),
-      decoration: AppGlass.visionOSDecoration(
-        elevated: true,
-        glowColor: const Color(0x204A90E2),
-        borderOpacity: 0.22,
-      ),
+      decoration: _detailCardDecoration(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -2943,65 +2906,70 @@ class _PersonCard extends StatelessWidget {
         message: '查看 ${person.name} 的全部作品',
         child: SizedBox(
           width: 128,
-          child: Material(
-            color: Colors.transparent,
-            borderRadius: AppRadius.borderRadius,
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              key: ValueKey('person-card-${person.id}'),
+          child: PeekTapAnchor(
+            cornerRadius: AppRadius.value,
+            child: Material(
+              color: Colors.transparent,
               borderRadius: AppRadius.borderRadius,
-              onTap: onOpen,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AspectRatio(
-                    aspectRatio: 1,
-                    child: Container(
-                      clipBehavior: Clip.antiAlias,
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceHigh,
-                        borderRadius: AppRadius.borderRadius,
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.12),
-                          width: 1,
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                key: ValueKey('person-card-${person.id}'),
+                borderRadius: AppRadius.borderRadius,
+                onTap: onOpen,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    PeekTapAnchorTarget(
+                      child: AspectRatio(
+                        aspectRatio: 1,
+                        child: Container(
+                          clipBehavior: Clip.antiAlias,
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceHigh,
+                            borderRadius: AppRadius.borderRadius,
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.12),
+                              width: 1,
+                            ),
+                          ),
+                          child: PeekMediaImage(
+                            uri: person.imageUri,
+                            headers: person.imageHeaders,
+                            kind: PeekMediaImageKind.person,
+                            placeholderBackground: AppColors.surfaceHigh,
+                            placeholderIcon: Icons.person_outline_rounded,
+                            placeholderIconSize: 42,
+                          ),
                         ),
                       ),
-                      child: PeekMediaImage(
-                        uri: person.imageUri,
-                        headers: person.imageHeaders,
-                        kind: PeekMediaImageKind.person,
-                        placeholderBackground: AppColors.surfaceHigh,
-                        placeholderIcon: Icons.person_outline_rounded,
-                        placeholderIconSize: 42,
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(2, 8, 2, 0),
+                      child: Text(
+                        person.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(2, 8, 2, 0),
-                    child: Text(
-                      person.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(2, 3, 2, 4),
+                      child: Text(
+                        person.role ?? _personTypeLabel(person.type),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.textTertiary,
+                          fontSize: 11,
+                        ),
                       ),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(2, 3, 2, 4),
-                    child: Text(
-                      person.role ?? _personTypeLabel(person.type),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.textTertiary,
-                        fontSize: 11,
-                      ),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -3383,11 +3351,7 @@ class _DetailPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(24),
-      decoration: AppGlass.visionOSDecoration(
-        elevated: true,
-        glowColor: const Color(0x204A90E2),
-        borderOpacity: 0.22,
-      ),
+      decoration: _detailCardDecoration(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

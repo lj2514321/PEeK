@@ -67,9 +67,34 @@ class AmbientBackdropScope extends InheritedWidget {
 }
 
 abstract final class AppGlass {
-  static const radiusSmall = AppRadius.value;
-  static const radiusMedium = AppRadius.value;
-  static const radiusLarge = AppRadius.value;
+  static const radiusSmall = AppRadius.card;
+  static const radiusMedium = AppRadius.stage;
+  static const radiusLarge = AppRadius.capsule;
+
+  /// Convenience factory for a GlassSurface widget
+  static Widget surface({
+    Key? key,
+    required Widget child,
+    EdgeInsetsGeometry? padding,
+    double radius = AppGlass.radiusMedium,
+    double blur = 24.0,
+    Color? tint,
+    bool elevated = false,
+    bool selected = false,
+    Clip clipBehavior = Clip.antiAlias,
+  }) {
+    return GlassSurface(
+      key: key,
+      padding: padding,
+      radius: radius,
+      blur: blur,
+      tint: tint,
+      elevated: elevated,
+      selected: selected,
+      clipBehavior: clipBehavior,
+      child: child,
+    );
+  }
 
   static BoxDecoration decoration({
     double radius = AppRadius.value,
@@ -117,6 +142,8 @@ abstract final class AppGlass {
     bool elevated = true,
     Color? glowColor,
     double borderOpacity = 0.32,
+    double topSheenOpacity = 0.18,
+    double bottomSheenOpacity = 0.06,
   }) {
     final glow = glowColor ?? Colors.white.withValues(alpha: 0.08);
     return BoxDecoration(
@@ -125,8 +152,8 @@ abstract final class AppGlass {
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: [
-          Colors.white.withValues(alpha: 0.18),
-          Colors.white.withValues(alpha: 0.06),
+          Colors.white.withValues(alpha: topSheenOpacity),
+          Colors.white.withValues(alpha: bottomSheenOpacity),
         ],
       ),
       borderRadius: BorderRadius.circular(radius),
@@ -333,6 +360,132 @@ class GlassSurface extends StatelessWidget {
   }
 }
 
+/// Turnkey frosted glass sheet/dialog container with continuous curvature and optical blur.
+class GlassSheet extends StatelessWidget {
+  const GlassSheet({
+    super.key,
+    required this.child,
+    this.padding,
+    this.radius = AppRadius.stage,
+    this.borderRadius,
+    this.blur = 24.0,
+    this.tint,
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry? padding;
+  final double radius;
+  final BorderRadiusGeometry? borderRadius;
+  final double blur;
+  final Color? tint;
+
+  @override
+  Widget build(BuildContext context) {
+    final effectiveRadius =
+        borderRadius ?? BorderRadius.vertical(top: Radius.circular(radius));
+    final isTopOnly = borderRadius == null;
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: effectiveRadius,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.45),
+            blurRadius: 32,
+            offset: isTopOnly ? const Offset(0, -8) : const Offset(0, 16),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: effectiveRadius,
+        child: Stack(
+          children: [
+            if (blur > 0)
+              Positioned.fill(
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+                  child: const SizedBox.expand(),
+                ),
+              ),
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: tint ?? const Color(0xC7121A2E),
+                  borderRadius: isTopOnly ? null : effectiveRadius,
+                  border: isTopOnly
+                      ? null
+                      : Border.all(
+                          color: Colors.white.withValues(alpha: 0.32),
+                          width: 1.2,
+                        ),
+                ),
+              ),
+            ),
+            if (isTopOnly)
+              Positioned.fill(
+                child: CustomPaint(
+                  painter: _GlassTopRimPainter(
+                    radius: radius,
+                    color: Colors.white.withValues(alpha: 0.32),
+                    strokeWidth: 1.2,
+                  ),
+                ),
+              ),
+            Padding(
+              padding: padding ?? EdgeInsets.zero,
+              child: child,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _GlassTopRimPainter extends CustomPainter {
+  const _GlassTopRimPainter({
+    required this.radius,
+    required this.color,
+    required this.strokeWidth,
+  });
+
+  final double radius;
+  final Color color;
+  final double strokeWidth;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth;
+
+    final halfStroke = strokeWidth / 2;
+    final r = (radius - halfStroke).clamp(0.0, size.width / 2);
+    final path = Path()
+      ..moveTo(halfStroke, radius)
+      ..arcToPoint(
+        Offset(radius, halfStroke),
+        radius: Radius.circular(r),
+      )
+      ..lineTo(
+        (size.width - radius).clamp(halfStroke, size.width - halfStroke),
+        halfStroke,
+      )
+      ..arcToPoint(
+        Offset(size.width - halfStroke, radius),
+        radius: Radius.circular(r),
+      );
+
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _GlassTopRimPainter oldDelegate) =>
+      oldDelegate.radius != radius ||
+      oldDelegate.color != color ||
+      oldDelegate.strokeWidth != strokeWidth;
+}
+
 /// Global Apple VisionOS Full-Window Spatial Ambient Backdrop.
 ///
 /// Sits at the root of `HomeShell` behind the sidebar, top bar, and all pages,
@@ -383,7 +536,7 @@ class _AmbientBackdropState extends State<AmbientBackdrop> {
                         AnimatedSwitcher(
                           duration: AppMotion.responsive(
                             context,
-                            const Duration(milliseconds: 680),
+                            const Duration(milliseconds: 420),
                           ),
                           switchInCurve: const Cubic(0.16, 1.0, 0.3, 1.0),
                           switchOutCurve: Curves.easeInCubic,
@@ -419,6 +572,7 @@ class _AmbientBackdropState extends State<AmbientBackdrop> {
                                           uri: ambient.imageUri,
                                           headers: ambient.imageHeaders,
                                           kind: PeekMediaImageKind.backdrop,
+                                          memCacheWidth: 256,
                                           fit: BoxFit.cover,
                                         ),
                                       ),

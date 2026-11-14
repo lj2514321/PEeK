@@ -1,5 +1,6 @@
 import 'package:embyplayer/src/app/glass.dart';
 import 'package:embyplayer/src/app/theme.dart';
+import 'package:embyplayer/src/core/presentation/peek_page_header.dart';
 import 'package:embyplayer/src/core/presentation/peek_smooth_scroll.dart';
 import 'package:embyplayer/src/features/analytics/data/viewing_history_store.dart';
 import 'package:fl_chart/fl_chart.dart';
@@ -60,6 +61,8 @@ class _AnalyticsDashboardPageState extends State<AnalyticsDashboardPage> {
         ? (totalMinutes / _records.length).round()
         : 0;
 
+    final horizontalPadding = PeekPageSpacing.horizontal(context);
+
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: SafeArea(
@@ -67,21 +70,18 @@ class _AnalyticsDashboardPageState extends State<AnalyticsDashboardPage> {
           controller: _scrollController,
           child: SingleChildScrollView(
             controller: _scrollController,
-            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+            padding: EdgeInsets.symmetric(
+              horizontal: horizontalPadding,
+              vertical: 24,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  '观影数据分析与统计',
-                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  '基于本地播放行为自动生成的私有视听健康仪表盘',
-                  style: TextStyle(color: AppColors.textTertiary, fontSize: 13),
+                const PeekPageHeader(
+                  eyebrow: 'VIEWING INSIGHTS',
+                  title: '观影数据分析与统计',
+                  subtitle: '基于本地播放行为自动生成的私有视听健康仪表盘',
+                  leadingIcon: Icons.analytics_rounded,
                 ),
                 const SizedBox(height: 24),
                 // Summary Cards
@@ -98,14 +98,14 @@ class _AnalyticsDashboardPageState extends State<AnalyticsDashboardPage> {
                       title: '观影总场次',
                       value: '${_records.length} 部/集',
                       icon: Icons.movie_rounded,
-                      color: Colors.cyanAccent,
+                      color: AppColors.cyan,
                     ),
                     const SizedBox(width: 16),
                     _StatCard(
                       title: '日均观影',
                       value: '$avgDaily 分钟',
                       icon: Icons.auto_graph_rounded,
-                      color: Colors.purpleAccent,
+                      color: AppColors.violet,
                     ),
                   ],
                 ),
@@ -113,7 +113,7 @@ class _AnalyticsDashboardPageState extends State<AnalyticsDashboardPage> {
                 // Bar Chart Section
                 Container(
                   padding: const EdgeInsets.all(24),
-                  decoration: AppGlass.decoration(radius: 20, elevated: true),
+                  decoration: AppGlass.decoration(radius: AppRadius.stage, elevated: true),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -187,7 +187,7 @@ class _AnalyticsDashboardPageState extends State<AnalyticsDashboardPage> {
                                       toY: _records[i].minutes.toDouble(),
                                       color: AppColors.spotlight,
                                       width: 18,
-                                      borderRadius: BorderRadius.circular(6),
+                                      borderRadius: AppRadius.borderMicro,
                                     ),
                                   ],
                                 ),
@@ -202,7 +202,7 @@ class _AnalyticsDashboardPageState extends State<AnalyticsDashboardPage> {
                 // Pie Chart Section
                 Container(
                   padding: const EdgeInsets.all(24),
-                  decoration: AppGlass.decoration(radius: 20, elevated: true),
+                  decoration: AppGlass.decoration(radius: AppRadius.stage, elevated: true),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -239,7 +239,7 @@ class _AnalyticsDashboardPageState extends State<AnalyticsDashboardPage> {
                                   PieChartSectionData(
                                     value: seriesCount.toDouble(),
                                     title: '剧集',
-                                    color: Colors.cyanAccent,
+                                    color: AppColors.cyan,
                                     radius: 40,
                                     titleStyle: const TextStyle(
                                       fontWeight: FontWeight.bold,
@@ -261,7 +261,7 @@ class _AnalyticsDashboardPageState extends State<AnalyticsDashboardPage> {
                               ),
                               const SizedBox(height: 12),
                               _LegendItem(
-                                color: Colors.cyanAccent,
+                                color: AppColors.cyan,
                                 label: '剧集 ($seriesCount 集)',
                               ),
                             ],
@@ -298,7 +298,7 @@ class _StatCard extends StatelessWidget {
     return Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-        decoration: AppGlass.decoration(radius: 20, elevated: true),
+        decoration: AppGlass.decoration(radius: AppRadius.stage, elevated: true),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

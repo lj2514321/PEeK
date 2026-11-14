@@ -51,7 +51,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('晚上好，Alex'), findsOneWidget);
+      expect(find.text('Living Room 媒体库'), findsOneWidget);
       expect(find.text('电影 1'), findsOneWidget);
       final librarySelector = find.byKey(const ValueKey('library-selector'));
       expect(librarySelector, findsOneWidget);
@@ -394,21 +394,160 @@ void main() {
       expect(service.requestedTags, contains('科幻'));
     },
   );
+
+  testWidgets(
+    'falls back to remote library and keeps selector visible when local library is inaccessible',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final localService = _FakeLocalLibraryService(throwOnGetItems: true);
+      final remoteService = _FakeLibraryService();
+      final localLibrary = LocalMediaLibrary(
+        id: 'local-library',
+        name: '已存',
+        path: r'H:\7777\已存',
+        addedAt: DateTime(2026, 10, 24),
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            localMediaLibraryProvider.overrideWithValue(localService),
+            mediaLibraryProvider.overrideWithValue(remoteService),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.dark(),
+            home: Scaffold(
+              body: MediaLibraryPage(
+                account: account,
+                localLibraries: [localLibrary],
+                onGoHome: _noop,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('媒体库读取失败'), findsNothing);
+      expect(
+        find.text('本地媒体库「已存」本地文件夹已被移动、删除或当前不可访问，已自动切换至「媒体库 1」。'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('library-selector')), findsOneWidget);
+      expect(find.text('已存'), findsOneWidget);
+      expect(find.text('媒体库 1'), findsWidgets);
+      expect(find.text('电影 1'), findsOneWidget);
+      expect(remoteService.requestedParentIds, ['library-0']);
+    },
+  );
+
+  testWidgets(
+    'switches to remote library when account finishes restoring after local failure',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final localService = _FakeLocalLibraryService(throwOnGetItems: true);
+      final remoteService = _FakeLibraryService();
+      final localLibrary = LocalMediaLibrary(
+        id: 'local-library',
+        name: '已存',
+        path: r'H:\7777\已存',
+        addedAt: DateTime(2026, 10, 24),
+      );
+
+      Widget buildApp(AuthenticatedServer? currentAccount) => ProviderScope(
+            overrides: [
+              localMediaLibraryProvider.overrideWithValue(localService),
+              mediaLibraryProvider.overrideWithValue(remoteService),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.dark(),
+              home: Scaffold(
+                body: MediaLibraryPage(
+                  account: currentAccount,
+                  localLibraries: [localLibrary],
+                  onGoHome: _noop,
+                ),
+              ),
+            ),
+          );
+
+      await tester.pumpWidget(buildApp(null));
+      await tester.pumpAndSettle();
+      expect(find.text('本地文件夹已被移动、删除或当前不可访问。'), findsOneWidget);
+      expect(find.byKey(const ValueKey('library-selector')), findsOneWidget);
+
+      await tester.pumpWidget(buildApp(account));
+      await tester.pumpAndSettle();
+
+      expect(find.text('媒体库读取失败'), findsNothing);
+      expect(find.text('电影 1'), findsOneWidget);
+      expect(remoteService.requestedParentIds, contains('library-0'));
+    },
+  );
+
+  testWidgets(
+    'keeps library selector visible when selected remote library item query fails',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final remoteService = _FakeLibraryService(
+        failingParentIds: {'library-0'},
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [mediaLibraryProvider.overrideWithValue(remoteService)],
+          child: MaterialApp(
+            theme: AppTheme.dark(),
+            home: Scaffold(
+              body: MediaLibraryPage(account: account, onGoHome: _noop),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('媒体库读取失败'), findsNothing);
+      expect(find.byKey(const ValueKey('library-selector')), findsOneWidget);
+      expect(find.text('暂时无法读取「library-0」'), findsOneWidget);
+
+      await tester.tap(find.text('媒体库 2').first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('电影 1'), findsOneWidget);
+      expect(remoteService.requestedParentIds.last, 'library-1');
+    },
+  );
 }
 
 void _noop() {}
 
 class _FakeLocalLibraryService extends LocalMediaLibraryService {
-  _FakeLocalLibraryService() : super(MemoryLocalMediaLibraryStore());
+  _FakeLocalLibraryService({this.throwOnGetItems = false})
+      : super(MemoryLocalMediaLibraryStore());
+
+  final bool throwOnGetItems;
 
   @override
   MediaItem libraryItem(LocalMediaLibrary library) {
-    return const MediaItem(
-      id: 'local-library:local-library',
-      name: '本地电影',
+    return MediaItem(
+      id: 'local-library:${library.id}',
+      name: library.name,
       kind: MediaItemKind.folder,
+      collectionType: 'local',
       source: MediaItemSource.local,
-      sourcePath: r'C:\Media',
+      sourcePath: library.path,
     );
   }
 
@@ -424,6 +563,9 @@ class _FakeLocalLibraryService extends LocalMediaLibraryService {
     double? minCommunityRating,
     int? productionYear,
   }) async {
+    if (throwOnGetItems) {
+      throw const LocalMediaLibraryException('本地文件夹已被移动、删除或当前不可访问。');
+    }
     return const MediaPage(
       items: [
         MediaItem(
@@ -441,7 +583,9 @@ class _FakeLocalLibraryService extends LocalMediaLibraryService {
 }
 
 class _FakeLibraryService extends MediaLibraryService {
-  _FakeLibraryService() : super(Dio());
+  _FakeLibraryService({this.failingParentIds = const {}}) : super(Dio());
+
+  final Set<String> failingParentIds;
 
   final requestedStartIndexes = <int>[];
   final requestedParentIds = <String>[];
@@ -504,6 +648,9 @@ class _FakeLibraryService extends MediaLibraryService {
     requestedStatuses.add(status);
     requestedYears.add(productionYear);
     requestedTags.add(tag);
+    if (parentId != null && failingParentIds.contains(parentId)) {
+      throw MediaLibraryException('暂时无法读取「$parentId」');
+    }
     final allItems = parentId == 'series-id'
         ? const [
             MediaItem(

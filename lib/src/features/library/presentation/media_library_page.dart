@@ -5,14 +5,15 @@ import 'dart:math' as math;
 import 'package:embyplayer/src/app/theme.dart';
 import 'package:embyplayer/src/app/glass.dart';
 import 'package:embyplayer/src/core/network/network_providers.dart';
-import 'package:embyplayer/src/core/presentation/peek_3d_card.dart';
 import 'package:embyplayer/src/core/presentation/peek_context_menu.dart';
 import 'package:embyplayer/src/core/presentation/peek_horizontal_rail.dart';
+import 'package:embyplayer/src/core/presentation/peek_keycap_badge.dart';
 import 'package:embyplayer/src/core/presentation/peek_media_image.dart';
+import 'package:embyplayer/src/core/presentation/peek_media_poster_card.dart';
 import 'package:embyplayer/src/core/presentation/peek_motion.dart';
+import 'package:embyplayer/src/core/presentation/peek_page_header.dart';
 import 'package:embyplayer/src/core/presentation/peek_smooth_scroll.dart';
 import 'package:embyplayer/src/app/app_routes.dart';
-import 'package:embyplayer/src/app/peek_detail_prewarm.dart';
 import 'package:embyplayer/src/features/local_library/data/local_media_library_service.dart';
 import 'package:embyplayer/src/features/local_library/domain/local_media_library.dart';
 import 'package:embyplayer/src/features/player/data/external_player_service.dart';
@@ -57,6 +58,7 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
   List<MediaItem> _items = const [];
   List<MediaItem> _path = const [];
   MediaItem? _selectedLibrary;
+  bool _userSelectedLibrary = false;
   int _totalItemCount = 0;
   int _nextStartIndex = 0;
   bool _loadingCatalog = false;
@@ -105,14 +107,48 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
     );
     if (previous?.userId != current?.userId ||
         previous?.server.serverId != current?.server.serverId ||
+        previous?.accessToken != current?.accessToken ||
+        previous?.server.apiBaseUri != current?.server.apiBaseUri ||
         localLibrariesChanged) {
       _loadCatalog();
     }
   }
 
+  void _commitCatalogError(
+    String message, {
+    required List<MediaItem> libraries,
+    required MediaItem? selected,
+    required String? catalogNotice,
+  }) {
+    setState(() {
+      if (libraries.isNotEmpty) {
+        _libraries = libraries;
+        _selectedLibrary = selected;
+        _path = selected == null ? const [] : [selected];
+        _items = const [];
+        _totalItemCount = 0;
+        _nextStartIndex = 0;
+      }
+      _catalogNotice = catalogNotice;
+      _error = message;
+    });
+  }
+
+  String _formatCatalogFallbackNotice({
+    required MediaItem failedLocal,
+    required LocalMediaLibraryException error,
+    required MediaItem fallbackRemote,
+  }) {
+    final trimmedReason = error.message.replaceFirst(RegExp(r'[。.\s]+$'), '');
+    return '本地媒体库「${failedLocal.name}」$trimmedReason，已自动切换至「${fallbackRemote.name}」。';
+  }
+
   Future<void> _loadCatalog({bool forceRefresh = false}) async {
     final account = widget.account;
     final generation = ++_requestGeneration;
+    // Capture services synchronously before awaiting so unmounting mid-load never reads ref.
+    final localService = ref.read(localMediaLibraryProvider);
+    final mediaService = ref.read(mediaLibraryProvider);
     setState(() {
       _loadingCatalog = true;
       _loadingItems = false;
@@ -122,45 +158,98 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
       _catalogNotice = null;
     });
 
+    List<MediaItem> libraries = const [];
+    MediaItem? selected;
+    String? catalogNotice;
+
     try {
-      final localService = ref.read(localMediaLibraryProvider);
       final localLibraries = widget.localLibraries
           .map(localService.libraryItem)
           .toList(growable: false);
       var remoteLibraries = <MediaItem>[];
-      String? catalogNotice;
       if (account != null) {
         try {
-          remoteLibraries = await ref
-              .read(mediaLibraryProvider)
-              .getLibraries(account, forceRefresh: forceRefresh);
+          remoteLibraries = await mediaService.getLibraries(
+            account,
+            forceRefresh: forceRefresh,
+          );
+          if (!mounted || generation != _requestGeneration) return;
         } on MediaLibraryException catch (error) {
+          if (!mounted || generation != _requestGeneration) return;
           if (error.authenticationExpired) widget.onSessionExpired?.call();
           if (localLibraries.isEmpty) rethrow;
           catalogNotice = '远程媒体库暂时无法读取：${error.message}';
         }
       }
-      final libraries = [...localLibraries, ...remoteLibraries];
+      libraries = [...localLibraries, ...remoteLibraries];
       final previousSelection = _selectedLibrary?.id;
-      final selected = libraries.cast<MediaItem?>().firstWhere(
+      final preserved = libraries.cast<MediaItem?>().firstWhere(
         (library) => library?.id == previousSelection,
-        orElse: () => libraries.isEmpty ? null : libraries.first,
+        orElse: () => null,
       );
-      final page = selected == null
-          ? null
-          : await _getPage(
-              selected,
-              limit: _pageSize,
-              forceRefresh: forceRefresh,
-            );
+      if (preserved == null) {
+        _userSelectedLibrary = false;
+      }
+      selected = preserved ?? (libraries.isEmpty ? null : libraries.first);
+
+      if (selected == null) {
+        setState(() {
+          _libraries = const [];
+          _selectedLibrary = null;
+          _path = const [];
+          _items = const [];
+          _totalItemCount = 0;
+          _nextStartIndex = 0;
+          _catalogNotice = catalogNotice;
+          _selectionMode = false;
+          _selectedIds = {};
+        });
+        return;
+      }
+
+      MediaPage page;
+      try {
+        page = await _getPage(
+          selected,
+          limit: _pageSize,
+          forceRefresh: forceRefresh,
+          localService: localService,
+          mediaService: mediaService,
+          library: selected,
+        );
+      } on LocalMediaLibraryException catch (error) {
+        if (!mounted || generation != _requestGeneration) return;
+        if (!_userSelectedLibrary && remoteLibraries.isNotEmpty) {
+          final fallback = remoteLibraries.first;
+          final fallbackNotice = _formatCatalogFallbackNotice(
+            failedLocal: selected,
+            error: error,
+            fallbackRemote: fallback,
+          );
+          catalogNotice = catalogNotice == null
+              ? fallbackNotice
+              : '$catalogNotice\n$fallbackNotice';
+          selected = fallback;
+          page = await _getPage(
+            fallback,
+            limit: _pageSize,
+            forceRefresh: forceRefresh,
+            localService: localService,
+            mediaService: mediaService,
+            library: fallback,
+          );
+        } else {
+          rethrow;
+        }
+      }
       if (!mounted || generation != _requestGeneration) return;
       setState(() {
         _libraries = libraries;
         _selectedLibrary = selected;
-        _path = selected == null ? const [] : [selected];
-        _items = page?.items ?? const [];
-        _totalItemCount = page?.totalRecordCount ?? 0;
-        _nextStartIndex = page?.nextStartIndex ?? 0;
+        _path = [selected!];
+        _items = page.items;
+        _totalItemCount = page.totalRecordCount;
+        _nextStartIndex = page.nextStartIndex;
         _catalogNotice = catalogNotice;
         _selectionMode = false;
         _selectedIds = {};
@@ -168,10 +257,20 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
     } on MediaLibraryException catch (error) {
       if (!mounted || generation != _requestGeneration) return;
       if (error.authenticationExpired) widget.onSessionExpired?.call();
-      setState(() => _error = error.message);
+      _commitCatalogError(
+        error.message,
+        libraries: libraries,
+        selected: selected,
+        catalogNotice: catalogNotice,
+      );
     } on LocalMediaLibraryException catch (error) {
       if (!mounted || generation != _requestGeneration) return;
-      setState(() => _error = error.message);
+      _commitCatalogError(
+        error.message,
+        libraries: libraries,
+        selected: selected,
+        catalogNotice: catalogNotice,
+      );
     } finally {
       if (mounted && generation == _requestGeneration) {
         setState(() => _loadingCatalog = false);
@@ -198,6 +297,7 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
   }
 
   Future<void> _selectLibrary(MediaItem library) async {
+    _userSelectedLibrary = true;
     if (library.id == _selectedLibrary?.id && _path.length == 1) return;
     setState(() {
       _selectedLibrary = library;
@@ -434,42 +534,48 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
     int startIndex = 0,
     int limit = _pageSize,
     bool forceRefresh = false,
+    LocalMediaLibraryService? localService,
+    MediaLibraryService? mediaService,
+    MediaItem? library,
   }) {
     if (node.isLocal) {
-      return ref
-          .read(localMediaLibraryProvider)
-          .getItems(
-            node,
-            startIndex: startIndex,
-            limit: limit,
-            sort: _sort,
-            kind: _kindFilter,
-            status: _statusFilter,
-            productionYear: _productionYear,
-          );
+      final LocalMediaLibraryService resolvedLocal =
+          localService ?? ref.read(localMediaLibraryProvider);
+      return resolvedLocal.getItems(
+        node,
+        startIndex: startIndex,
+        limit: limit,
+        sort: _sort,
+        kind: _kindFilter,
+        status: _statusFilter,
+        productionYear: _productionYear,
+      );
     }
     final account = widget.account;
     if (account == null) {
       throw const MediaLibraryException('请先登录对应的媒体服务器。');
     }
-    return ref
-        .read(mediaLibraryProvider)
-        .getItems(
-          account,
-          parentId: node.id,
-          collectionType: _selectedLibrary?.collectionType,
-          startIndex: startIndex,
-          limit: limit,
-          sort: _sort,
-          kind: _kindFilter,
-          status: _statusFilter,
-          resolution: _resolutionFilter,
-          minCommunityRating: _minCommunityRating,
-          productionYear: _productionYear,
-          tag: _selectedTag,
-          collapseBoxSets: _collapseBoxSets,
-          forceRefresh: forceRefresh,
-        );
+    final MediaLibraryService resolvedMedia =
+        mediaService ?? ref.read(mediaLibraryProvider);
+    return resolvedMedia.getItems(
+      account,
+      parentId: node.id,
+      collectionType:
+          library?.collectionType ??
+          _selectedLibrary?.collectionType ??
+          node.collectionType,
+      startIndex: startIndex,
+      limit: limit,
+      sort: _sort,
+      kind: _kindFilter,
+      status: _statusFilter,
+      resolution: _resolutionFilter,
+      minCommunityRating: _minCommunityRating,
+      productionYear: _productionYear,
+      tag: _selectedTag,
+      collapseBoxSets: _collapseBoxSets,
+      forceRefresh: forceRefresh,
+    );
   }
 
   @override
@@ -586,7 +692,7 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
                         ],
                         if (_libraries.isEmpty)
                           _LibraryMessage(
-                            icon: Icons.create_new_folder_outlined,
+                            icon: Icons.create_new_folder_rounded,
                             title: account == null ? '还没有媒体库' : '没有可见媒体库',
                             message: account == null
                                 ? '添加电脑或局域网共享文件夹，也可以返回首页连接 Jellyfin / Emby。'
@@ -681,7 +787,9 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
                   SliverPadding(
                     padding: EdgeInsets.symmetric(horizontal: horizontalMargin),
                     sliver: SliverGrid(
-                      key: ValueKey('media-library-grid-${_density.name}-$columns'),
+                      key: ValueKey(
+                        'media-library-grid-${_density.name}-$columns-${_sort.name}',
+                      ),
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: columns,
                         crossAxisSpacing: spacing,
@@ -1264,40 +1372,20 @@ class _LibraryHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'MEDIA SHELVES',
-                style: Theme.of(context).textTheme.labelSmall,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                account == null ? '你的本地放映架' : '晚上好，${account!.userName}',
-                style: Theme.of(context).textTheme.headlineMedium,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                account == null
-                    ? '已连接 $localLibraryCount 个本地文件夹'
-                    : '正在浏览 ${account!.server.name} · '
-                          '${account!.server.kind.label} ${account!.server.version}'
-                          '${localLibraryCount == 0 ? '' : '，以及 $localLibraryCount 个本地文件夹'}',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            ],
-          ),
-        ),
-        IconButton.filledTonal(
-          tooltip: '刷新媒体库',
-          onPressed: onRefresh,
-          icon: const Icon(Icons.refresh_rounded),
-        ),
-      ],
+    return PeekPageHeader(
+      eyebrow: 'MEDIA SHELVES',
+      title: account == null ? '你的本地放映架' : '${account!.server.name} 媒体库',
+      subtitle: account == null
+          ? '已连接 $localLibraryCount 个本地文件夹'
+          : '正在浏览 ${account!.server.name} · '
+                '${account!.server.kind.label} ${account!.server.version}'
+                '${localLibraryCount == 0 ? '' : '，以及 $localLibraryCount 个本地文件夹'}',
+      leadingIcon: Icons.video_library_rounded,
+      trailing: IconButton.filledTonal(
+        tooltip: '刷新媒体库',
+        onPressed: onRefresh,
+        icon: const Icon(Icons.refresh_rounded),
+      ),
     );
   }
 }
@@ -1440,7 +1528,7 @@ class _ToolbarControl extends StatelessWidget {
     return Container(
       constraints: const BoxConstraints(minHeight: 44),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: AppGlass.decoration(radius: 12),
+      decoration: AppGlass.decoration(radius: AppRadius.button),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -1497,7 +1585,7 @@ class _DensityControl extends StatelessWidget {
     return Container(
       key: const ValueKey('library-density-control'),
       padding: const EdgeInsets.all(3),
-      decoration: AppGlass.decoration(radius: 12),
+      decoration: AppGlass.decoration(radius: AppRadius.input),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -1544,7 +1632,7 @@ class _DensityButton extends StatelessWidget {
       selected: selected,
       button: true,
       label: tooltip,
-      child: Tooltip(
+      child: PeekKeycapTooltip(
         message: tooltip,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
@@ -1553,7 +1641,7 @@ class _DensityButton extends StatelessWidget {
             color: selected
                 ? AppColors.spotlight.withValues(alpha: 0.22)
                 : Colors.transparent,
-            borderRadius: BorderRadius.circular(9),
+            borderRadius: AppRadius.borderButton,
             border: Border.all(
               color: selected
                   ? AppColors.spotlight.withValues(alpha: 0.55)
@@ -1617,7 +1705,7 @@ class _BulkActionBar extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: AppGlass.visionOSDecoration(
-          radius: 20,
+          radius: AppRadius.capsule,
           elevated: true,
           glowColor: const Color(0x404A90E2),
           borderOpacity: 0.35,
@@ -1687,7 +1775,7 @@ class _BulkActionBar extends StatelessWidget {
               onPressed: busy || selectedCount == 0 ? null : onDelete,
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppColors.error,
-                side: const BorderSide(color: Color(0x66FF453A)),
+                side: BorderSide(color: AppColors.error.withValues(alpha: 0.4)),
               ),
               icon: const Icon(
                 Icons.delete_outline_rounded,
@@ -1926,7 +2014,7 @@ class _LibraryFilterDialogState extends State<_LibraryFilterDialog> {
                         isDense: true,
                         contentPadding: const EdgeInsets.symmetric(vertical: 8),
                         border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: AppRadius.borderInput,
                           borderSide: BorderSide(
                             color: Colors.white.withValues(alpha: 0.15),
                           ),
@@ -2088,15 +2176,18 @@ class _LibraryChoice extends StatelessWidget {
       button: true,
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(15),
+        borderRadius: AppRadius.borderCard,
         child: InkWell(
           onTap: () => onSelected(library),
-          borderRadius: BorderRadius.circular(15),
+          borderRadius: AppRadius.borderCard,
           child: AnimatedContainer(
             duration: AppMotion.fast,
             height: 86,
             padding: const EdgeInsets.all(14),
-            decoration: AppGlass.decoration(radius: 15, selected: selected),
+            decoration: AppGlass.decoration(
+              radius: AppRadius.card,
+              selected: selected,
+            ),
             child: Row(
               children: [
                 _LibraryIcon(item: library, selected: selected),
@@ -2148,7 +2239,7 @@ class _LibraryIcon extends StatelessWidget {
         color: selected
             ? AppColors.spotlight.withValues(alpha: 0.12)
             : AppColors.surfaceHigh,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppRadius.borderInput,
       ),
       child: PeekMediaImage(
         uri: item.imageUri,
@@ -2203,8 +2294,22 @@ class _MediaCard extends ConsumerWidget {
         item.kind == MediaItemKind.folder ||
         item.kind == MediaItemKind.series ||
         item.kind == MediaItemKind.season;
-    return PeekContextMenuRegion(
-      items: (context) => [
+    return PeekMediaPosterCard(
+      item: item,
+      cardKey: ValueKey('media-card-artwork-${item.id}'),
+      semanticLabel: '${item.name}，${_kindLabel(item.kind)}',
+      subtitle: _metadata(item),
+      selected: selected,
+      progress: progress,
+      onTap: selectionMode ? onToggleSelection : onOpen,
+      onLongPress: selectionMode ? onToggleSelection : onEnterSelection,
+      topLeftOverlay: selectionMode
+          ? PeekSelectionBadge(selected: selected)
+          : (item.favorite ? const PeekFavoriteBadge() : null),
+      topRightOverlay: item.played ? const PeekPlayedBadge() : null,
+      bottomLeftOverlay: browsable ? const _BrowseBadge() : null,
+      artwork: _MediaArtwork(item: item),
+      contextMenuItems: (context) => [
         PeekContextMenuItem(
           id: 'open',
           label: browsable ? '打开目录' : '查看详情',
@@ -2229,124 +2334,6 @@ class _MediaCard extends ConsumerWidget {
             onTap: onDelete,
           ),
       ],
-      child: Semantics(
-        label: '${item.name}，${_kindLabel(item.kind)}',
-        button: true,
-        selected: selected,
-        child: Container(
-          padding: const EdgeInsets.all(8),
-          decoration: AppGlass.decoration(
-            radius: AppRadius.value,
-            selected: selected,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Peek3DCard(
-                  onTap: selectionMode ? onToggleSelection : onOpen,
-                  onHoverIntent: () =>
-                      PeekDetailPrewarm.schedule(context, item: item),
-                  borderRadius: AppRadius.value,
-                  child: Material(
-                    key: ValueKey('media-card-artwork-${item.id}'),
-                    color: AppColors.surfaceLow,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: AppRadius.borderRadius,
-                      side: selected
-                          ? const BorderSide(
-                              color: AppColors.spotlight,
-                              width: 2,
-                            )
-                          : BorderSide(
-                              color: Colors.white.withValues(alpha: 0.20),
-                              width: 1,
-                            ),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      onTap: selectionMode ? onToggleSelection : onOpen,
-                      onLongPress: selectionMode
-                          ? onToggleSelection
-                          : onEnterSelection,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          _MediaArtwork(item: item),
-                          if (selectionMode)
-                            Positioned(
-                              top: 8,
-                              left: 8,
-                              child: _SelectionBadge(selected: selected),
-                            )
-                          else if (item.favorite)
-                            const Positioned(
-                              top: 10,
-                              left: 10,
-                              child: _FavoriteBadge(),
-                            ),
-                          if (item.played)
-                            const Positioned(
-                              top: 10,
-                              right: 10,
-                              child: _PlayedBadge(),
-                            ),
-                          if (browsable)
-                            const Positioned(
-                              left: 10,
-                              bottom: 10,
-                              child: _BrowseBadge(),
-                            ),
-                          if (progress > 0 && progress < 1)
-                            Positioned(
-                              left: 8,
-                              right: 8,
-                              bottom: 8,
-                              child: ClipRRect(
-                                borderRadius: AppRadius.borderRadius,
-                                child: LinearProgressIndicator(
-                                  value: progress,
-                                  minHeight: 4,
-                                  backgroundColor: Colors.black54,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2),
-                child: Text(
-                  item.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 13,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 3),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2),
-                child: Text(
-                  _metadata(item),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.textTertiary,
-                    fontSize: 11,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 
@@ -2367,9 +2354,9 @@ class _BrowseBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.72),
-        borderRadius: BorderRadius.circular(99),
+      decoration: const BoxDecoration(
+        color: Colors.black54,
+        borderRadius: AppRadius.borderCapsule,
       ),
       child: const Row(
         mainAxisSize: MainAxisSize.min,
@@ -2400,70 +2387,6 @@ class _MediaArtwork extends StatelessWidget {
   }
 }
 
-class _PlayedBadge extends StatelessWidget {
-  const _PlayedBadge();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 28,
-      height: 28,
-      decoration: const BoxDecoration(
-        color: AppColors.success,
-        shape: BoxShape.circle,
-      ),
-      child: const Icon(Icons.check_rounded, color: AppColors.canvas, size: 18),
-    );
-  }
-}
-
-class _FavoriteBadge extends StatelessWidget {
-  const _FavoriteBadge();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 28,
-      height: 28,
-      decoration: BoxDecoration(
-        color: AppColors.canvas.withValues(alpha: 0.84),
-        shape: BoxShape.circle,
-      ),
-      child: const Icon(
-        Icons.favorite_rounded,
-        color: AppColors.spotlight,
-        size: 17,
-      ),
-    );
-  }
-}
-
-class _SelectionBadge extends StatelessWidget {
-  const _SelectionBadge({required this.selected});
-
-  final bool selected;
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedContainer(
-      duration: AppMotion.fast,
-      width: 30,
-      height: 30,
-      decoration: BoxDecoration(
-        color: selected ? AppColors.spotlight : Colors.black54,
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: selected ? AppColors.spotlight : AppColors.textPrimary,
-          width: 2,
-        ),
-      ),
-      child: selected
-          ? const Icon(Icons.check_rounded, color: AppColors.canvas, size: 19)
-          : null,
-    );
-  }
-}
-
 class _InlineLibraryError extends StatelessWidget {
   const _InlineLibraryError({required this.message, required this.onRetry});
 
@@ -2476,7 +2399,7 @@ class _InlineLibraryError extends StatelessWidget {
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: AppColors.error.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppRadius.borderInput,
         boxShadow: [
           BoxShadow(
             color: AppColors.error.withValues(alpha: 0.12),
@@ -2561,9 +2484,9 @@ class _PaginationFooter extends StatelessWidget {
                     horizontal: 13,
                     vertical: 8,
                   ),
-                  decoration: BoxDecoration(
+                  decoration: const BoxDecoration(
                     color: AppColors.surfaceLow,
-                    borderRadius: BorderRadius.circular(99),
+                    borderRadius: AppRadius.borderCapsule,
                   ),
                   child: Text(
                     '已加载全部 $loadedCount 项',
@@ -2620,15 +2543,15 @@ class _EmptyLibrary extends StatelessWidget {
     return Container(
       constraints: const BoxConstraints(minHeight: 220),
       padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
+      decoration: const BoxDecoration(
         color: AppColors.surfaceLow,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: AppRadius.borderCard,
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(
-            filtered ? Icons.filter_alt_off_rounded : Icons.inbox_outlined,
+            filtered ? Icons.filter_alt_off_rounded : Icons.inbox_rounded,
             size: 34,
             color: AppColors.textTertiary,
           ),
@@ -2673,7 +2596,7 @@ class _LibraryMessage extends StatelessWidget {
     final content = Container(
       width: 540,
       padding: const EdgeInsets.all(36),
-      decoration: AppGlass.decoration(radius: 20, elevated: true),
+      decoration: AppGlass.decoration(radius: AppRadius.stage, elevated: true),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -2692,7 +2615,7 @@ class _LibraryMessage extends StatelessWidget {
               onPressed: onAction,
               icon: Icon(
                 actionLabel.contains('添加')
-                    ? Icons.create_new_folder_outlined
+                    ? Icons.create_new_folder_rounded
                     : Icons.refresh_rounded,
               ),
               label: Text(actionLabel),
@@ -2740,13 +2663,13 @@ String _kindLabel(MediaItemKind kind) {
 
 IconData _kindIcon(MediaItemKind kind) {
   return switch (kind) {
-    MediaItemKind.movie => Icons.movie_outlined,
-    MediaItemKind.series => Icons.live_tv_outlined,
-    MediaItemKind.season => Icons.video_collection_outlined,
+    MediaItemKind.movie => Icons.movie_rounded,
+    MediaItemKind.series => Icons.live_tv_rounded,
+    MediaItemKind.season => Icons.video_collection_rounded,
     MediaItemKind.episode => Icons.play_circle_outline_rounded,
-    MediaItemKind.video => Icons.videocam_outlined,
-    MediaItemKind.audio => Icons.album_outlined,
+    MediaItemKind.video => Icons.videocam_rounded,
+    MediaItemKind.audio => Icons.album_rounded,
     MediaItemKind.person => Icons.person_outline_rounded,
-    MediaItemKind.folder => Icons.folder_outlined,
+    MediaItemKind.folder => Icons.folder_rounded,
   };
 }

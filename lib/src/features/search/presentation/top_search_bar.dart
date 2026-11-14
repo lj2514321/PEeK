@@ -248,31 +248,42 @@ class TopSearchBarState extends ConsumerState<TopSearchBar> {
   @override
   Widget build(BuildContext context) {
     if (widget.compact) {
-      return CompositedTransformTarget(
-        link: _layerLink,
-        child: Container(
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.14),
-            borderRadius: AppRadius.borderRadius,
-            border: Border.all(color: Colors.white.withValues(alpha: 0.30)),
-          ),
-          child: IconButton(
-            tooltip: '搜索媒体库（Ctrl+K）',
-            visualDensity: VisualDensity.compact,
-            onPressed: focus,
-            icon: const Icon(Icons.search_rounded, size: 18),
+      return TapRegion(
+        groupId: _layerLink,
+        onTapOutside: (_) => _closeDropdown(),
+        child: CompositedTransformTarget(
+          link: _layerLink,
+          child: Container(
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.14),
+              borderRadius: AppRadius.borderRadius,
+              border: Border.all(color: Colors.white.withValues(alpha: 0.30)),
+            ),
+            child: IconButton(
+              tooltip: '搜索媒体库（Ctrl+K）',
+              visualDensity: VisualDensity.compact,
+              onPressed: focus,
+              icon: const Icon(Icons.search_rounded, size: 18),
+            ),
           ),
         ),
       );
     }
 
     final hasFocus = _focusNode.hasFocus;
-    return CompositedTransformTarget(
-      link: _layerLink,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: focus,
-        child: AnimatedContainer(
+    return TapRegion(
+      groupId: _layerLink,
+      onTapOutside: (_) => _closeDropdown(),
+      child: CompositedTransformTarget(
+        link: _layerLink,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            if (!_focusNode.hasFocus) {
+              focus();
+            }
+          },
+          child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
           curve: const Cubic(0.16, 1.0, 0.3, 1.0),
           width: hasFocus ? 320 : 260,
@@ -312,7 +323,11 @@ class TopSearchBarState extends ConsumerState<TopSearchBar> {
                   key: const ValueKey('top-search-field'),
                   controller: _queryController,
                   focusNode: _focusNode,
-                  onTap: focus,
+                  onTap: () {
+                    if (!_isDropdownOpen) {
+                      _openDropdown();
+                    }
+                  },
                   onChanged: _onQueryChanged,
                   onSubmitted: (_) {
                     _search();
@@ -367,8 +382,9 @@ class TopSearchBarState extends ConsumerState<TopSearchBar> {
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
+}
 }
 
 /// VisionOS Liquid Glass dropdown overlay panel.
@@ -408,9 +424,7 @@ class _SearchDropdownOverlay extends StatelessWidget {
     final maxPanelHeight = (screenSize.height - 120).clamp(200.0, 460.0);
     final query = queryController.text.trim();
 
-    final barrier = GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      onTap: onDismiss,
+    final backdrop = IgnorePointer(
       child: Container(color: Colors.black.withValues(alpha: 0.16)),
     );
 
@@ -454,11 +468,11 @@ class _SearchDropdownOverlay extends StatelessWidget {
 
     return Stack(
       children: [
-        // Dismiss tap barrier with smooth fade-in
+        // Non-blocking ambient dimming backdrop with smooth fade-in
         Positioned.fill(
           child: AppMotion.isTest
-              ? barrier
-              : barrier.animate().fadeIn(
+              ? backdrop
+              : backdrop.animate().fadeIn(
                   duration: const Duration(milliseconds: 160),
                 ),
         ),
@@ -471,27 +485,30 @@ class _SearchDropdownOverlay extends StatelessWidget {
             targetAnchor: Alignment.bottomRight,
             followerAnchor: Alignment.topRight,
             offset: const Offset(0, 8),
-            child: AppMotion.isTest
-                ? panel
-                : panel
-                      .animate()
-                      .fadeIn(
-                        duration: const Duration(milliseconds: 180),
-                        curve: Curves.easeOutQuad,
-                      )
-                      .slideY(
-                        begin: -0.06,
-                        end: 0,
-                        duration: const Duration(milliseconds: 200),
-                        curve: Curves.easeOutBack,
-                      )
-                      .scale(
-                        begin: const Offset(0.96, 0.96),
-                        end: const Offset(1.0, 1.0),
-                        alignment: Alignment.topRight,
-                        duration: const Duration(milliseconds: 200),
-                        curve: Curves.easeOutBack,
-                      ),
+            child: TapRegion(
+              groupId: layerLink,
+              child: AppMotion.isTest
+                  ? panel
+                  : panel
+                        .animate()
+                        .fadeIn(
+                          duration: const Duration(milliseconds: 180),
+                          curve: Curves.easeOutQuad,
+                        )
+                        .slideY(
+                          begin: -0.06,
+                          end: 0,
+                          duration: const Duration(milliseconds: 200),
+                          curve: Curves.easeOutBack,
+                        )
+                        .scale(
+                          begin: const Offset(0.96, 0.96),
+                          end: const Offset(1.0, 1.0),
+                          alignment: Alignment.topRight,
+                          duration: const Duration(milliseconds: 200),
+                          curve: Curves.easeOutBack,
+                        ),
+            ),
           ),
         ),
       ],
@@ -686,7 +703,37 @@ class _SearchResultTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final typeBadge = _typeLabel(item.kind);
 
-    return InkWell(
+    final isPerson = item.kind == MediaItemKind.person;
+    final avatarWidget = ClipRRect(
+      borderRadius: BorderRadius.circular(isPerson ? 18 : 6),
+      child: SizedBox(
+        width: isPerson ? 36 : 32,
+        height: isPerson ? 36 : 44,
+        child: isPerson
+            ? PeekMediaImage(
+                uri: item.imageUri,
+                headers: item.imageHeaders,
+                kind: PeekMediaImageKind.person,
+                fit: BoxFit.cover,
+                placeholderBackground: Colors.white.withValues(alpha: 0.06),
+                placeholderIcon: Icons.person_rounded,
+                placeholderIconSize: 20,
+                placeholderIconColor: AppColors.textTertiary,
+              )
+            : PeekMediaImage(
+                uri: item.imageUri,
+                headers: item.imageHeaders,
+                kind: PeekMediaImageKind.poster,
+                fit: BoxFit.cover,
+                placeholderBackground: Colors.white.withValues(alpha: 0.06),
+                placeholderIcon: Icons.movie_rounded,
+                placeholderIconSize: 18,
+                placeholderIconColor: AppColors.textTertiary,
+              ),
+      ),
+    );
+
+    final tile = InkWell(
       borderRadius: BorderRadius.circular(10),
       onTap: onTap,
       child: Padding(
@@ -694,40 +741,7 @@ class _SearchResultTile extends StatelessWidget {
         child: Row(
           children: [
             // Poster / avatar
-            ClipRRect(
-              borderRadius: BorderRadius.circular(
-                item.kind == MediaItemKind.person ? 18 : 6,
-              ),
-              child: SizedBox(
-                width: item.kind == MediaItemKind.person ? 36 : 32,
-                height: item.kind == MediaItemKind.person ? 36 : 44,
-                child: item.kind == MediaItemKind.person
-                    ? PeekMediaImage(
-                        uri: item.imageUri,
-                        headers: item.imageHeaders,
-                        kind: PeekMediaImageKind.person,
-                        fit: BoxFit.cover,
-                        placeholderBackground: Colors.white.withValues(
-                          alpha: 0.06,
-                        ),
-                        placeholderIcon: Icons.person_rounded,
-                        placeholderIconSize: 20,
-                        placeholderIconColor: AppColors.textTertiary,
-                      )
-                    : PeekMediaImage(
-                        uri: item.imageUri,
-                        headers: item.imageHeaders,
-                        kind: PeekMediaImageKind.poster,
-                        fit: BoxFit.cover,
-                        placeholderBackground: Colors.white.withValues(
-                          alpha: 0.06,
-                        ),
-                        placeholderIcon: Icons.movie_outlined,
-                        placeholderIconSize: 18,
-                        placeholderIconColor: AppColors.textTertiary,
-                      ),
-              ),
-            ),
+            isPerson ? PeekTapAnchorTarget(child: avatarWidget) : avatarWidget,
             const SizedBox(width: 10),
             // Title & compact metadata
             Expanded(
@@ -806,6 +820,12 @@ class _SearchResultTile extends StatelessWidget {
           ],
         ),
       ),
+    );
+    if (!isPerson) return tile;
+    return PeekTapAnchor(
+      cornerRadius: 18.0,
+      allowReverseFlight: false,
+      child: tile,
     );
   }
 }

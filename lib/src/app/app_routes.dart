@@ -85,7 +85,7 @@ abstract final class AppRoutes {
                 ],
               ),
         transitionDuration: const Duration(milliseconds: 440),
-        reverseTransitionDuration: const Duration(milliseconds: 300),
+        reverseTransitionDuration: const Duration(milliseconds: 340),
         builder: (_) => MediaDetailPage(initialItem: item, account: account),
       ),
     );
@@ -168,8 +168,26 @@ abstract final class AppRoutes {
     required MediaPerson person,
     required ValueChanged<MediaItem> onOpen,
   }) {
+    final originRect = PeekMotionOrigin.lastTapRect;
+    final avatarFlight = originRect == null
+        ? null
+        : PeekAvatarFlightConfig(
+            originRect: originRect,
+            destination: PersonWorksPage.avatarRectFor,
+            originCornerRadius: PeekMotionOrigin.lastTapCornerRadius,
+            destinationCornerRadius: AppRadius.value,
+            originCardToken: PeekMotionOrigin.lastTapCardToken,
+            allowReverseFlight: PeekMotionOrigin.lastTapAllowReverseFlight,
+            avatar: PeekMediaImage(
+              uri: person.imageUri,
+              headers: person.imageHeaders,
+              kind: PeekMediaImageKind.person,
+              placeholderBackground: AppColors.surfaceHigh,
+            ),
+          );
     return Navigator.of(context).push<void>(
-      Peek3DPageRoute(
+      PeekPageRoute(
+        avatarFlight: avatarFlight,
         builder: (_) =>
             PersonWorksPage(account: account, person: person, onOpen: onOpen),
       ),
@@ -185,7 +203,7 @@ abstract final class AppRoutes {
     String? libraryName,
   }) {
     return Navigator.of(context).push<void>(
-      Peek3DPageRoute(
+      PeekPageRoute(
         builder: (_) => MediaDedupePage(
           account: account,
           initialItems: initialItems,

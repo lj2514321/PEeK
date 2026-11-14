@@ -17,33 +17,90 @@ abstract final class AppColors {
   static const textSecondary = Color(0xD9FFFFFF);
   static const textTertiary = Color(0xA6FFFFFF);
 
-  static const spotlight = Color(0xFFFFFFFF);
-  static const spotlightLight = Color(0xFFE2E8F0);
-  static const onSpotlight = Color(0xFF0A0C14);
+  /// Spotlight Gold: #E2BD72 / #FFD27D (MASTER.md: primary CTA, active playback rail)
+  static const spotlight = Color(0xFFE2BD72);
+  static const spotlightLight = Color(0xFFFFD27D);
+  static const onSpotlight = Color(0xFF19140B);
+  static const highlightWhite = Color(0xFFFFFFFF);
   static const indigo = Color(0xFF7DD3FC);
   static const cyan = Color(0xFF38BDF8);
   static const cyanLight = Color(0xFFBAE6FD);
+  static const violet = Color(0xFFA78BFA);
+  static const bangumiAccent = Color(0xFFF09199);
+  static const favoriteRose = Color(0xFFFF6B8A);
+  static const vignette = Color(0xFF080B12);
   static const success = Color(0xFF34D399);
   static const error = Color(0xFFFB7185);
 }
 
-/// 全局统一圆角常量（窗口容器与所有组件统一引用）
+/// 全局统一圆角常量（默认 Capsule / Stadium 28.0）
 const double kAppCornerRadius = 28.0;
 
+/// 7-Tier Radius Hierarchy established from MASTER.md:
+/// Button: 10px, Input: 12px, Menu: 14px, Card: 16px, MiniPlayer: 18px, Stage: 24px, Capsule: 28px
+/// Plus sub-button micro/badge tokens (6px / 8px) for compact status tags.
 abstract final class AppRadius {
-  /// 全局统一圆角数值常量
-  static const double value = kAppCornerRadius;
+  // Micro / badge & 7-tier radius scalar tokens
+  static const double micro = 6.0;
+  static const double badge = 8.0;
+  static const double button = 10.0;
+  static const double input = 12.0;
+  static const double menu = 14.0;
+  static const double card = 16.0;
+  static const double miniPlayer = 18.0;
+  static const double stage = 24.0;
+  static const double capsule = 28.0;
 
-  /// 全局统一 Radius 常量
-  static const Radius circular = Radius.circular(value);
+  // Hierarchical Radius tokens
+  static const Radius radiusMicro = Radius.circular(micro);
+  static const Radius radiusBadge = Radius.circular(badge);
+  static const Radius radiusButton = Radius.circular(button);
+  static const Radius radiusInput = Radius.circular(input);
+  static const Radius radiusMenu = Radius.circular(menu);
+  static const Radius radiusCard = Radius.circular(card);
+  static const Radius radiusMiniPlayer = Radius.circular(miniPlayer);
+  static const Radius radiusStage = Radius.circular(stage);
+  static const Radius radiusCapsule = Radius.circular(capsule);
 
-  /// 全局统一 BorderRadius 常量
-  static const BorderRadius borderRadius = BorderRadius.all(circular);
+  // Hierarchical BorderRadius tokens
+  static const BorderRadius borderMicro = BorderRadius.all(radiusMicro);
+  static const BorderRadius borderBadge = BorderRadius.all(radiusBadge);
+  static const BorderRadius borderButton = BorderRadius.all(radiusButton);
+  static const BorderRadius borderInput = BorderRadius.all(radiusInput);
+  static const BorderRadius borderMenu = BorderRadius.all(radiusMenu);
+  static const BorderRadius borderCard = BorderRadius.all(radiusCard);
+  static const BorderRadius borderMiniPlayer = BorderRadius.all(radiusMiniPlayer);
+  static const BorderRadius borderStage = BorderRadius.all(radiusStage);
+  static const BorderRadius borderCapsule = BorderRadius.all(radiusCapsule);
 
-  /// 全局统一 RoundedRectangleBorder 形状常量
-  static const RoundedRectangleBorder shape = RoundedRectangleBorder(
-    borderRadius: borderRadius,
+  // Hierarchical RoundedRectangleBorder shapes
+  static const RoundedRectangleBorder shapeButton = RoundedRectangleBorder(
+    borderRadius: borderButton,
   );
+  static const RoundedRectangleBorder shapeInput = RoundedRectangleBorder(
+    borderRadius: borderInput,
+  );
+  static const RoundedRectangleBorder shapeMenu = RoundedRectangleBorder(
+    borderRadius: borderMenu,
+  );
+  static const RoundedRectangleBorder shapeCard = RoundedRectangleBorder(
+    borderRadius: borderCard,
+  );
+  static const RoundedRectangleBorder shapeMiniPlayer = RoundedRectangleBorder(
+    borderRadius: borderMiniPlayer,
+  );
+  static const RoundedRectangleBorder shapeStage = RoundedRectangleBorder(
+    borderRadius: borderStage,
+  );
+  static const RoundedRectangleBorder shapeCapsule = RoundedRectangleBorder(
+    borderRadius: borderCapsule,
+  );
+
+  /// Backward compatible constants (default Capsule 28.0)
+  static const double value = capsule;
+  static const Radius circular = radiusCapsule;
+  static const BorderRadius borderRadius = borderCapsule;
+  static const RoundedRectangleBorder shape = shapeCapsule;
 }
 
 abstract final class AppMotion {
@@ -77,36 +134,122 @@ class PeekPageTransitionsBuilder extends PageTransitionsBuilder {
     if (context != null && MediaQuery.disableAnimationsOf(context)) {
       return child;
     }
-    final enterCurved = CurvedAnimation(
-      parent: animation,
+    return _PeekThemePageTransition(
+      animation: animation,
+      secondaryAnimation: secondaryAnimation,
+      child: child,
+    );
+  }
+}
+
+class _PeekThemePageTransition extends StatefulWidget {
+  const _PeekThemePageTransition({
+    required this.animation,
+    required this.secondaryAnimation,
+    required this.child,
+  });
+
+  final Animation<double> animation;
+  final Animation<double> secondaryAnimation;
+  final Widget child;
+
+  @override
+  State<_PeekThemePageTransition> createState() =>
+      _PeekThemePageTransitionState();
+}
+
+class _PeekThemePageTransitionState extends State<_PeekThemePageTransition> {
+  late CurvedAnimation _enterCurved;
+  late CurvedAnimation _fadeCurved;
+  late CurvedAnimation _exitCurved;
+
+  @override
+  void initState() {
+    super.initState();
+    _initAnimations();
+  }
+
+  void _initAnimations() {
+    _enterCurved = CurvedAnimation(
+      parent: widget.animation,
       curve: const Cubic(0.22, 0.84, 0.26, 1.0),
       reverseCurve: Curves.easeInCubic,
     );
-    final fadeCurved = CurvedAnimation(
-      parent: animation,
+    _fadeCurved = CurvedAnimation(
+      parent: widget.animation,
       curve: const Interval(0.0, 0.72, curve: Curves.easeOutCubic),
       reverseCurve: Curves.easeInQuad,
     );
-    final exitCurved = CurvedAnimation(
-      parent: secondaryAnimation,
+    _exitCurved = CurvedAnimation(
+      parent: widget.secondaryAnimation,
       curve: const Cubic(0.24, 0.08, 0.22, 1.0),
       reverseCurve: const Cubic(0.22, 0.84, 0.26, 1.0),
     );
-    return ScaleTransition(
-      scale: Tween<double>(begin: 1.0, end: 0.935).animate(exitCurved),
+  }
+
+  void _disposeAnimations() {
+    _enterCurved.dispose();
+    _fadeCurved.dispose();
+    _exitCurved.dispose();
+  }
+
+  @override
+  void didUpdateWidget(_PeekThemePageTransition oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animation != widget.animation ||
+        oldWidget.secondaryAnimation != widget.secondaryAnimation) {
+      _disposeAnimations();
+      _initAnimations();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposeAnimations();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final page = ScaleTransition(
+      scale: Tween<double>(begin: 1.0, end: 0.935).animate(_exitCurved),
       child: SlideTransition(
         position: Tween<Offset>(
           begin: const Offset(0.0, 0.048),
           end: Offset.zero,
-        ).animate(enterCurved),
+        ).animate(_enterCurved),
         child: FadeTransition(
-          opacity: fadeCurved,
+          opacity: _fadeCurved,
           child: ScaleTransition(
-            scale: Tween<double>(begin: 0.925, end: 1.0).animate(enterCurved),
-            child: RepaintBoundary(child: child),
+            scale: Tween<double>(begin: 0.925, end: 1.0).animate(_enterCurved),
+            child: RepaintBoundary(child: widget.child),
           ),
         ),
       ),
+    );
+
+    return AnimatedBuilder(
+      animation: _exitCurved,
+      builder: (context, child) {
+        final secVal = _exitCurved.value;
+        // Keep a single persistent Stack wrapper so underlying route children
+        // are never unmounted/remounted when secondaryAnimation crosses 0.
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            child!,
+            if (secVal > 0.001)
+              IgnorePointer(
+                child: ColoredBox(
+                  color: Colors.black.withValues(
+                    alpha: (secVal * 0.42).clamp(0.0, 1.0),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+      child: page,
     );
   }
 }
@@ -132,8 +275,6 @@ abstract final class AppTheme {
           bodyColor: AppColors.textPrimary,
           displayColor: AppColors.textPrimary,
         );
-
-    const unifiedShape = AppRadius.shape;
 
     return ThemeData(
       useMaterial3: true,
@@ -213,28 +354,28 @@ abstract final class AppTheme {
         prefixIconColor: AppColors.textSecondary,
         suffixIconColor: AppColors.textSecondary,
         border: OutlineInputBorder(
-          borderRadius: AppRadius.borderRadius,
+          borderRadius: AppRadius.borderInput,
           borderSide: BorderSide(
             color: Colors.white.withValues(alpha: 0.28),
             width: 1.1,
           ),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: AppRadius.borderRadius,
+          borderRadius: AppRadius.borderInput,
           borderSide: BorderSide(
             color: Colors.white.withValues(alpha: 0.28),
             width: 1.1,
           ),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: AppRadius.borderRadius,
-          borderSide: BorderSide(
-            color: Colors.white.withValues(alpha: 0.75),
+          borderRadius: AppRadius.borderInput,
+          borderSide: const BorderSide(
+            color: AppColors.spotlight,
             width: 1.6,
           ),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: AppRadius.borderRadius,
+          borderRadius: AppRadius.borderInput,
           borderSide: const BorderSide(color: AppColors.error, width: 1.5),
         ),
       ),
@@ -243,10 +384,10 @@ abstract final class AppTheme {
           minimumSize: const Size(48, 48),
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 15),
           foregroundColor: AppColors.onSpotlight,
-          backgroundColor: Colors.white,
+          backgroundColor: AppColors.spotlight,
           disabledBackgroundColor: Colors.white.withValues(alpha: 0.18),
           disabledForegroundColor: AppColors.textTertiary,
-          shape: unifiedShape,
+          shape: AppRadius.shapeButton,
           textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
         ),
       ),
@@ -260,7 +401,7 @@ abstract final class AppTheme {
             color: Colors.white.withValues(alpha: 0.34),
             width: 1.1,
           ),
-          shape: unifiedShape,
+          shape: AppRadius.shapeButton,
           textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
         ),
       ),
@@ -268,14 +409,14 @@ abstract final class AppTheme {
         style: TextButton.styleFrom(
           minimumSize: const Size(48, 48),
           foregroundColor: AppColors.textSecondary,
-          shape: unifiedShape,
+          shape: AppRadius.shapeButton,
         ),
       ),
       iconButtonTheme: IconButtonThemeData(
         style: IconButton.styleFrom(
           minimumSize: const Size(44, 44),
           foregroundColor: AppColors.textPrimary,
-          shape: unifiedShape,
+          shape: AppRadius.shapeButton,
         ),
       ),
       chipTheme: ChipThemeData(
@@ -297,14 +438,14 @@ abstract final class AppTheme {
           color: Colors.white.withValues(alpha: 0.28),
           width: 1.0,
         ),
-        shape: unifiedShape,
+        shape: AppRadius.shapeButton,
       ),
       popupMenuTheme: PopupMenuThemeData(
         color: const Color(0xE6162038),
         surfaceTintColor: Colors.transparent,
         elevation: 20,
         shape: RoundedRectangleBorder(
-          borderRadius: AppRadius.borderRadius,
+          borderRadius: AppRadius.borderMenu,
           side: BorderSide(
             color: Colors.white.withValues(alpha: 0.32),
             width: 1.2,
@@ -314,7 +455,7 @@ abstract final class AppTheme {
       navigationRailTheme: const NavigationRailThemeData(
         backgroundColor: Colors.transparent,
         indicatorColor: AppColors.glassSelected,
-        indicatorShape: AppRadius.shape,
+        indicatorShape: AppRadius.shapeCapsule,
         selectedIconTheme: IconThemeData(color: Colors.white, size: 23),
         unselectedIconTheme: IconThemeData(
           color: AppColors.textTertiary,
@@ -333,7 +474,7 @@ abstract final class AppTheme {
         height: 72,
         backgroundColor: Colors.transparent,
         indicatorColor: AppColors.glassSelected,
-        indicatorShape: AppRadius.shape,
+        indicatorShape: AppRadius.shapeCapsule,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       ),
       dialogTheme: DialogThemeData(
@@ -342,7 +483,7 @@ abstract final class AppTheme {
         elevation: 28,
         shadowColor: Colors.black.withValues(alpha: 0.55),
         shape: RoundedRectangleBorder(
-          borderRadius: AppRadius.borderRadius,
+          borderRadius: AppRadius.borderStage,
           side: BorderSide(
             color: Colors.white.withValues(alpha: 0.34),
             width: 1.2,
@@ -359,7 +500,7 @@ abstract final class AppTheme {
         elevation: 0,
         modalBarrierColor: Colors.black54,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: AppRadius.circular),
+          borderRadius: BorderRadius.vertical(top: AppRadius.radiusStage),
           side: BorderSide.none,
         ),
       ),
@@ -378,7 +519,7 @@ abstract final class AppTheme {
         closeIconColor: AppColors.textSecondary,
         actionTextColor: Colors.white,
         shape: RoundedRectangleBorder(
-          borderRadius: AppRadius.borderRadius,
+          borderRadius: AppRadius.borderMenu,
           side: BorderSide(
             color: Colors.white.withValues(alpha: 0.42),
             width: 1.2,
@@ -394,7 +535,7 @@ abstract final class AppTheme {
         ),
         decoration: BoxDecoration(
           color: const Color(0xE0283347),
-          borderRadius: AppRadius.borderRadius,
+          borderRadius: AppRadius.borderMenu,
           border: Border.all(
             color: Colors.white.withValues(alpha: 0.36),
             width: 1.0,
@@ -409,14 +550,14 @@ abstract final class AppTheme {
         ),
       ),
       progressIndicatorTheme: const ProgressIndicatorThemeData(
-        color: Colors.white,
+        color: AppColors.spotlight,
       ),
       cardTheme: CardThemeData(
         color: AppColors.glassSurface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: AppRadius.borderRadius,
+          borderRadius: AppRadius.borderCard,
           side: BorderSide(
             color: Colors.white.withValues(alpha: 0.28),
             width: 1.1,

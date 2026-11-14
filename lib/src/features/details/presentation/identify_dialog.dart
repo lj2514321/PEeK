@@ -1,6 +1,6 @@
-import 'package:embyplayer/src/app/glass.dart';
 import 'package:embyplayer/src/app/theme.dart';
 import 'package:embyplayer/src/core/network/network_providers.dart';
+import 'package:embyplayer/src/core/presentation/peek_glass_dialog.dart';
 import 'package:embyplayer/src/core/presentation/peek_smooth_scroll.dart';
 import 'package:embyplayer/src/features/servers/data/media_library_service.dart';
 import 'package:embyplayer/src/features/servers/domain/external_id_info.dart';
@@ -190,95 +190,36 @@ class _IdentifyDialogState extends ConsumerState<IdentifyDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return Dialog(
-      backgroundColor: Colors.transparent,
+    return PeekGlassDialog(
+      maxWidth: 720,
+      maxHeight: 760,
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 720, maxHeight: 760),
-        child: Container(
-          decoration: AppGlass.visionOSDecoration(
-            radius: 24,
-            elevated: true,
-            borderOpacity: 0.28,
-            glowColor: const Color(0x334A90E2),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Header
-              _buildHeader(context),
-
-              // Search Inputs Form
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-                child: _buildSearchForm(),
-              ),
-
-              const Divider(height: 1, color: Colors.white12),
-
-              // Candidates List or Status
-              Expanded(child: _buildCandidatesArea()),
-
-              const Divider(height: 1, color: Colors.white12),
-
-              // Footer Actions
-              _buildFooter(),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHeader(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 20, 20, 16),
-      child: Row(
+      glowColor: const Color(0x334A90E2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: AppColors.spotlight.withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Icon(
-              Icons.auto_fix_high_rounded,
-              color: AppColors.spotlight,
-              size: 22,
-            ),
+          PeekGlassDialogHeader(
+            icon: Icons.auto_fix_high_rounded,
+            title: '修正匹配与刮削识别',
+            subtitle: '当前条目: 《${widget.item.name}》',
+            onClose: () => Navigator.of(context).pop(false),
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  '修正匹配与刮削识别',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '当前条目: 《${widget.item.name}》',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: AppColors.textTertiary,
-                  ),
-                ),
-              ],
-            ),
+
+          // Search Inputs Form
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+            child: _buildSearchForm(),
           ),
-          IconButton(
-            tooltip: '关闭',
-            onPressed: () => Navigator.of(context).pop(false),
-            icon: const Icon(Icons.close_rounded, color: Colors.white70),
-          ),
+
+          const Divider(height: 1, color: Colors.white12),
+
+          // Candidates List or Status
+          Expanded(child: _buildCandidatesArea()),
+
+          const Divider(height: 1, color: Colors.white12),
+
+          // Footer Actions
+          _buildFooter(),
         ],
       ),
     );
@@ -335,7 +276,7 @@ class _IdentifyDialogState extends ConsumerState<IdentifyDialog> {
                   vertical: 14,
                 ),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: AppRadius.borderInput,
                 ),
               ),
               icon: _searching
@@ -352,7 +293,7 @@ class _IdentifyDialogState extends ConsumerState<IdentifyDialog> {
         Row(
           children: [
             InkWell(
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: AppRadius.borderMicro,
               onTap: () => setState(() => _showAdvancedIds = !_showAdvancedIds),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
@@ -393,7 +334,7 @@ class _IdentifyDialogState extends ConsumerState<IdentifyDialog> {
                         ),
                         decoration: BoxDecoration(
                           color: AppColors.spotlight.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(6),
+                          borderRadius: AppRadius.borderMicro,
                         ),
                         child: Text(
                           '已同步 ${_serverProviders.length} 个刮削插件源',
@@ -603,7 +544,7 @@ class _IdentifyDialogState extends ConsumerState<IdentifyDialog> {
 
   Widget _buildCandidateTile(RemoteSearchResult candidate, bool isSelected) {
     return InkWell(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: AppRadius.borderMenu,
       onTap: () => setState(() => _selected = candidate),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
@@ -612,7 +553,7 @@ class _IdentifyDialogState extends ConsumerState<IdentifyDialog> {
           color: isSelected
               ? AppColors.spotlight.withValues(alpha: 0.12)
               : Colors.white.withValues(alpha: 0.04),
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: AppRadius.borderMenu,
           border: Border.all(
             color: isSelected
                 ? AppColors.spotlight
@@ -625,7 +566,7 @@ class _IdentifyDialogState extends ConsumerState<IdentifyDialog> {
           children: [
             // Poster thumbnail
             ClipRRect(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: AppRadius.borderBadge,
               child: Container(
                 width: 54,
                 height: 80,
@@ -638,7 +579,7 @@ class _IdentifyDialogState extends ConsumerState<IdentifyDialog> {
                         errorBuilder: (context, error, stackTrace) =>
                             const Center(
                               child: Icon(
-                                Icons.movie_outlined,
+                                Icons.movie_rounded,
                                 color: Colors.white30,
                                 size: 24,
                               ),
@@ -646,7 +587,7 @@ class _IdentifyDialogState extends ConsumerState<IdentifyDialog> {
                       )
                     : const Center(
                         child: Icon(
-                          Icons.movie_outlined,
+                          Icons.movie_rounded,
                           color: Colors.white30,
                           size: 24,
                         ),
@@ -761,7 +702,7 @@ class _IdentifyDialogState extends ConsumerState<IdentifyDialog> {
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: AppRadius.borderMicro,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -783,7 +724,7 @@ class _IdentifyDialogState extends ConsumerState<IdentifyDialog> {
       child: Row(
         children: [
           InkWell(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: AppRadius.borderBadge,
             onTap: () => setState(() => _replaceAllImages = !_replaceAllImages),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -819,7 +760,7 @@ class _IdentifyDialogState extends ConsumerState<IdentifyDialog> {
               backgroundColor: AppColors.spotlight,
               foregroundColor: Colors.black,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: AppRadius.borderInput,
               ),
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
             ),

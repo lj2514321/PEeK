@@ -16,11 +16,10 @@ class PlaybackQualitySheet extends StatelessWidget {
         alignment: Alignment.bottomCenter,
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: GlassSurface(
-            radius: 24,
+          child: GlassSheet(
+            borderRadius: AppRadius.borderStage,
+            radius: AppRadius.stage,
             blur: 28,
-            tint: AppColors.glassStrong,
-            elevated: true,
             child: ConstrainedBox(
               constraints: BoxConstraints(
                 maxWidth: 560,
@@ -39,7 +38,7 @@ class PlaybackQualitySheet extends StatelessWidget {
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
                             color: AppColors.spotlight.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: AppRadius.borderInput,
                           ),
                           child: const Icon(
                             Icons.high_quality_rounded,
@@ -98,7 +97,7 @@ class PlaybackQualitySheet extends StatelessWidget {
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: Colors.white.withValues(alpha: 0.04),
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: AppRadius.borderCard,
                     ),
                     child: const Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -147,10 +146,10 @@ class _QualityOption extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: selected ? AppColors.glassSelected : Colors.transparent,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: AppRadius.borderMenu,
       child: InkWell(
         key: ValueKey('quality-option-${bitrate.name}'),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppRadius.borderMenu,
         onTap: onPressed,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),

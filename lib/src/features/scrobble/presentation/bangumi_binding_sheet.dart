@@ -1,5 +1,5 @@
-import 'package:embyplayer/src/app/glass.dart';
 import 'package:embyplayer/src/app/theme.dart';
+import 'package:embyplayer/src/core/presentation/peek_glass_dialog.dart';
 import 'package:embyplayer/src/features/scrobble/data/bangumi_scrobble_service.dart';
 import 'package:embyplayer/src/features/scrobble/data/bangumi_store.dart';
 import 'package:embyplayer/src/features/scrobble/domain/bangumi_profile.dart';
@@ -104,10 +104,10 @@ class _BangumiBindingSheetState extends State<BangumiBindingSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 500,
+    return PeekGlassDialogSurface(
+      maxWidth: 500,
+      blur: 24.0,
       padding: const EdgeInsets.all(24),
-      decoration: AppGlass.decoration(radius: 24, elevated: true),
       child: _loading
           ? const SizedBox(
               height: 200,
@@ -136,12 +136,12 @@ class _BangumiBindingSheetState extends State<BangumiBindingSheet> {
         Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: const Color(0xFFF09199).withValues(alpha: 0.18),
+            color: AppColors.bangumiAccent.withValues(alpha: 0.18),
             shape: BoxShape.circle,
           ),
           child: const Icon(
             Icons.tv_rounded,
-            color: Color(0xFFF09199),
+            color: AppColors.bangumiAccent,
             size: 22,
           ),
         ),
@@ -187,21 +187,21 @@ class _BangumiBindingSheetState extends State<BangumiBindingSheet> {
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: Colors.white.withValues(alpha: 0.04),
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: AppRadius.borderCard,
             border: Border.all(
-              color: const Color(0xFFF09199).withValues(alpha: 0.35),
+              color: AppColors.bangumiAccent.withValues(alpha: 0.35),
             ),
           ),
           child: Row(
             children: [
               CircleAvatar(
                 radius: 28,
-                backgroundColor: const Color(0xFFF09199).withValues(alpha: 0.2),
+                backgroundColor: AppColors.bangumiAccent.withValues(alpha: 0.2),
                 backgroundImage: profile.avatarUrl.isNotEmpty
                     ? NetworkImage(profile.avatarUrl)
                     : null,
                 child: profile.avatarUrl.isEmpty
-                    ? const Icon(Icons.person_rounded, color: Color(0xFFF09199))
+                    ? const Icon(Icons.person_rounded, color: AppColors.bangumiAccent)
                     : null,
               ),
               const SizedBox(width: 16),
@@ -230,7 +230,7 @@ class _BangumiBindingSheetState extends State<BangumiBindingSheet> {
                           ),
                           decoration: BoxDecoration(
                             color: AppColors.success.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(6),
+                            borderRadius: AppRadius.borderButton,
                           ),
                           child: const Text(
                             '已连接',
@@ -260,9 +260,7 @@ class _BangumiBindingSheetState extends State<BangumiBindingSheet> {
                   side: BorderSide(
                     color: AppColors.error.withValues(alpha: 0.4),
                   ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
+                  shape: AppRadius.shapeButton,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
                     vertical: 8,
@@ -279,7 +277,7 @@ class _BangumiBindingSheetState extends State<BangumiBindingSheet> {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
             color: Colors.white.withValues(alpha: 0.025),
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: AppRadius.borderCard,
             border: Border.all(color: Colors.white10),
           ),
           child: Row(
@@ -309,7 +307,7 @@ class _BangumiBindingSheetState extends State<BangumiBindingSheet> {
               ),
               Switch(
                 value: profile.autoScrobble,
-                activeThumbColor: const Color(0xFFF09199),
+                activeThumbColor: AppColors.bangumiAccent,
                 onChanged: _toggleAutoScrobble,
               ),
             ],
@@ -327,7 +325,7 @@ class _BangumiBindingSheetState extends State<BangumiBindingSheet> {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: Colors.white.withValues(alpha: 0.04),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: AppRadius.borderInput,
             border: Border.all(color: Colors.white10),
           ),
           child: Row(
@@ -336,7 +334,7 @@ class _BangumiBindingSheetState extends State<BangumiBindingSheet> {
               const Icon(
                 Icons.info_outline_rounded,
                 size: 18,
-                color: Color(0xFFF09199),
+                color: AppColors.bangumiAccent,
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -362,12 +360,12 @@ class _BangumiBindingSheetState extends State<BangumiBindingSheet> {
             labelStyle: const TextStyle(color: AppColors.textSecondary),
             hintText: '粘贴您的 Bangumi 访问令牌',
             hintStyle: const TextStyle(color: Colors.white24, fontSize: 12),
-            prefixIcon: const Icon(Icons.key_rounded, color: Color(0xFFF09199)),
+            prefixIcon: const Icon(Icons.key_rounded, color: AppColors.bangumiAccent),
             suffixIcon: IconButton(
               icon: Icon(
                 _obscureToken
-                    ? Icons.visibility_outlined
-                    : Icons.visibility_off_outlined,
+                    ? Icons.visibility_rounded
+                    : Icons.visibility_off_rounded,
                 color: Colors.white60,
                 size: 18,
               ),
@@ -375,14 +373,14 @@ class _BangumiBindingSheetState extends State<BangumiBindingSheet> {
             ),
             filled: true,
             fillColor: Colors.white.withValues(alpha: 0.05),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: Colors.white12),
+            border: const OutlineInputBorder(
+              borderRadius: AppRadius.borderInput,
+              borderSide: BorderSide(color: Colors.white12),
             ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(
-                color: Color(0xFFF09199),
+            focusedBorder: const OutlineInputBorder(
+              borderRadius: AppRadius.borderInput,
+              borderSide: BorderSide(
+                color: AppColors.bangumiAccent,
                 width: 1.5,
               ),
             ),
@@ -396,14 +394,12 @@ class _BangumiBindingSheetState extends State<BangumiBindingSheet> {
           ),
         ],
         const SizedBox(height: 20),
-        ElevatedButton(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFFF09199),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.bangumiAccent,
             foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
+            minimumSize: const Size(0, 48),
+            shape: AppRadius.shapeButton,
           ),
           onPressed: _verifying ? null : _verifyAndBind,
           child: _verifying

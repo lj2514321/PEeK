@@ -61,6 +61,54 @@ class PeekSharedFlight extends InheritedWidget {
       oldWidget.scrollOffset != scrollOffset;
 }
 
+/// Coordinates the visibility and smooth cross-fade of a source card or avatar
+/// while its shared element is actively flying inside a route transition.
+class PeekFlightSourceHider extends StatelessWidget {
+  const PeekFlightSourceHider({
+    super.key,
+    required this.token,
+    required this.child,
+  });
+
+  final Object token;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<Object?>(
+      valueListenable: PeekSharedFlight.activeCardToken,
+      builder: (context, activeToken, content) {
+        if (activeToken != token) {
+          return content!;
+        }
+        return ValueListenableBuilder<double>(
+          valueListenable: PeekSharedFlight.cardFlightOpacity,
+          builder: (context, opacity, slotChild) {
+            if (opacity <= 0.001) {
+              return Visibility(
+                visible: false,
+                maintainSize: true,
+                maintainAnimation: true,
+                maintainState: true,
+                child: slotChild!,
+              );
+            }
+            if (opacity >= 0.999) {
+              return slotChild!;
+            }
+            return Opacity(
+              opacity: opacity.clamp(0.0, 1.0),
+              child: slotChild!,
+            );
+          },
+          child: content,
+        );
+      },
+      child: child,
+    );
+  }
+}
+
 /// Container (anchor) transformation for page pushes.
 ///
 /// The pressed card's artwork is a shared element: it starts exactly on the
@@ -155,8 +203,9 @@ class PeekAnchorMorphTransition extends StatefulWidget {
   static const double pageFadeStart = 0.08;
   static const double pageFadeEnd = 0.62;
 
-  /// Maximum scroll offset on the detail page before reverse pop suppresses
-  /// the poster flight (since the hero poster has scrolled offscreen).
+  /// Maximum scroll offset fallback (used only before first layout) before
+  /// reverse pop switches from direct hero-poster flight to container-cover
+  /// shrink-back.
   static const double maxReverseFlightScrollOffset = 280.0;
 
   /// Where the hand-off starts. From here the page's poster is painted under
@@ -177,11 +226,13 @@ class PeekAnchorMorphTransition extends StatefulWidget {
 class _PeekAnchorMorphTransitionState extends State<PeekAnchorMorphTransition> {
   final ValueNotifier<bool> _flying = ValueNotifier<bool>(false);
   final ValueNotifier<double> _scrollOffset = ValueNotifier<double>(0.0);
+  Size? _lastScreenSize;
 
   @override
   void initState() {
     super.initState();
     widget.animation.addListener(_syncFlying);
+    _scrollOffset.addListener(_onScrollOffsetChanged);
     _syncFlying();
   }
 
@@ -198,6 +249,7 @@ class _PeekAnchorMorphTransitionState extends State<PeekAnchorMorphTransition> {
   @override
   void dispose() {
     widget.animation.removeListener(_syncFlying);
+    _scrollOffset.removeListener(_onScrollOffsetChanged);
     final token = widget.originCardToken;
     if (token != null && PeekSharedFlight.activeCardToken.value == token) {
       PeekSharedFlight.activeCardToken.value = null;
@@ -206,6 +258,12 @@ class _PeekAnchorMorphTransitionState extends State<PeekAnchorMorphTransition> {
     _flying.dispose();
     _scrollOffset.dispose();
     super.dispose();
+  }
+
+  void _onScrollOffsetChanged() {
+    if (widget.animation.status == AnimationStatus.reverse) {
+      _syncFlying();
+    }
   }
 
   Rect get _visibleOriginRect {
@@ -383,24 +441,38 @@ class _PeekAnchorMorphTransitionState extends State<PeekAnchorMorphTransition> {
     }
   }
 
-  bool get _isReverseScrolledOut =>
-      widget.animation.status == AnimationStatus.reverse &&
-      _scrollOffset.value >
+  bool _computeReverseScrolledOut([Size? screen]) {
+    if (widget.animation.status != AnimationStatus.reverse) return false;
+    final effectiveScreen = screen ?? _lastScreenSize;
+    if (effectiveScreen == null) {
+      return _scrollOffset.value >
           PeekAnchorMorphTransition.maxReverseFlightScrollOffset;
+    }
+    final shifted = widget
+        .destination(effectiveScreen)
+        .shift(Offset(0, -_scrollOffset.value));
+    return shifted.bottom <= 24.0;
+  }
 
-  /// The page hides its poster for exactly as long as the flight is visible.
+  /// The page hides its poster while the flyer owns the slot (`raw < handOffStart`).
+  ///
+  /// During `[handOffStart, 0.999]`, the page poster stays visible underneath
+  /// the cross-fading flyer so neither push arrival nor pop departure ever
+  /// drops a frame into an empty hole.
   void _syncFlying() {
     final raw = widget.animation.value;
     final isReverse = widget.animation.status == AnimationStatus.reverse;
-    final flying = raw < 0.999 && !_isReverseScrolledOut;
+    final scrolledOut = _computeReverseScrolledOut();
+    final flying =
+        raw < PeekAnchorMorphTransition.handOffStart && !scrolledOut;
     if (_flying.value != flying) _flying.value = flying;
 
-    // The pressed card stays hidden while the flight is up, but cross-fades
-    // smoothly during morph so that handoff is complete before the animation finishes.
+    // The pressed card stays hidden while the route transition is in progress,
+    // cross-fading smoothly in [0.02, 0.20] so handoff finishes before settle.
     final token = widget.originCardToken;
     if (token != null) {
       final activeInAir =
-          flying &&
+          raw < 0.999 &&
           widget.poster != null &&
           (raw > 0.001 || widget.animation.status == AnimationStatus.forward);
       if (activeInAir) {
@@ -431,6 +503,7 @@ class _PeekAnchorMorphTransitionState extends State<PeekAnchorMorphTransition> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final screen = constraints.biggest;
+        _lastScreenSize = screen;
         final baseDestination = widget.destination(screen);
 
         return AnimatedBuilder(
@@ -468,16 +541,26 @@ class _PeekAnchorMorphTransitionState extends State<PeekAnchorMorphTransition> {
             final currentRect =
                 Rect.lerp(_visibleOriginRect, fullRect, e) ?? fullRect;
 
-            final flying = raw < 0.999 && !_isReverseScrolledOut;
+            final scrolledOut = _computeReverseScrolledOut(screen);
+            final renderFlyer = raw < 0.999 && !scrolledOut;
             final destination = _scrollOffset.value > 0.5
                 ? baseDestination.shift(Offset(0, -_scrollOffset.value))
                 : baseDestination;
+            final chromeFade = isReverse
+                ? (((1.0 - e) * 3.5).clamp(0.0, 1.0) *
+                      ((raw - 0.02) / 0.16).clamp(0.0, 1.0))
+                : (1.0 - e).clamp(0.0, 1.0);
+            final showContainerChrome =
+                e < 0.999 && (isReverse ? raw > 0.02 : e < 0.85);
+
             final page = _pageLayer(
               child!,
+              screen: screen,
               raw: raw,
               e: e,
               radius: radius,
               isReverse: isReverse,
+              scrolledOut: scrolledOut,
             );
             final content = Transform.scale(
               scale: 1 - PeekAnchorMorphTransition.recessScale * recess,
@@ -491,7 +574,7 @@ class _PeekAnchorMorphTransitionState extends State<PeekAnchorMorphTransition> {
                         color: Colors.black.withValues(alpha: 0.44 * e),
                       ),
                     ),
-                  if (!isReverse && e < 0.85)
+                  if (showContainerChrome)
                     Positioned.fromRect(
                       key: const ValueKey('anchor-shadow'),
                       rect: currentRect,
@@ -502,7 +585,7 @@ class _PeekAnchorMorphTransitionState extends State<PeekAnchorMorphTransition> {
                             boxShadow: [
                               BoxShadow(
                                 color: Colors.black.withValues(
-                                  alpha: 0.55 * (1.0 - e),
+                                  alpha: 0.55 * chromeFade,
                                 ),
                                 blurRadius: 20,
                                 spreadRadius: 1,
@@ -514,7 +597,7 @@ class _PeekAnchorMorphTransitionState extends State<PeekAnchorMorphTransition> {
                       ),
                     ),
                   KeyedSubtree(key: const ValueKey('anchor-page'), child: page),
-                  if (!isReverse && e < 0.85)
+                  if (showContainerChrome)
                     Positioned.fromRect(
                       key: const ValueKey('anchor-border'),
                       rect: currentRect,
@@ -524,7 +607,7 @@ class _PeekAnchorMorphTransitionState extends State<PeekAnchorMorphTransition> {
                             borderRadius: BorderRadius.circular(radius),
                             border: Border.all(
                               color: Colors.white.withValues(
-                                alpha: 0.35 * (1.0 - e),
+                                alpha: 0.35 * chromeFade,
                               ),
                               width: 1.2,
                             ),
@@ -532,7 +615,7 @@ class _PeekAnchorMorphTransitionState extends State<PeekAnchorMorphTransition> {
                         ),
                       ),
                     ),
-                  if (flying &&
+                  if (renderFlyer &&
                       widget.poster != null &&
                       (!isReverse || raw > 0.02))
                     _buildFlyingPoster(
@@ -579,51 +662,99 @@ class _PeekAnchorMorphTransitionState extends State<PeekAnchorMorphTransition> {
 
   Widget _pageLayer(
     Widget child, {
+    required Size screen,
     required double raw,
     required double e,
     required double radius,
     required bool isReverse,
+    required bool scrolledOut,
   }) {
-    // On the way back the page has to be gone before its container clip gets
-    // small. The clip shrinks from the full window to the card, and every glyph
-    // it crosses is sliced by a hard edge for a frame: text that is still fully
-    // opaque under a moving clip is what reads as flicker, and once the window
-    // is small enough the content *under* the page shows through the gaps.
-    // So the fade leads the clip on the retract instead of trailing it.
-    final fadeStart = isReverse
-        ? 0.25
-        : PeekAnchorMorphTransition.pageFadeStart;
-    final fadeEnd = isReverse ? 0.85 : PeekAnchorMorphTransition.pageFadeEnd;
-    final t = ((raw - fadeStart) / (fadeEnd - fadeStart)).clamp(0.0, 1.0);
-    final opacity = t * t * (3 - 2 * t);
-
-    // Same shape at every value: `Opacity(1)` and `Clip.none` are free, while
-    // swapping this subtree for the bare child re-inflated the page — the whole
-    // detail page, measured at 19 ms — on the frame the flight landed.
-    if (isReverse && opacity <= 0.001) {
-      return const SizedBox.shrink();
-    }
-    final clipper = isReverse
-        ? null
-        : _AnchorContainerClipper(
-            origin: _visibleOriginRect,
-            progress: e,
-            radius: radius,
-          );
-    final content = Stack(
-      fit: StackFit.expand,
-      children: [
-        if (!isReverse) const ColoredBox(color: Color(0xFF0A0E17)),
-        Opacity(opacity: opacity, child: child),
-      ],
+    final clipper = _AnchorContainerClipper(
+      origin: _visibleOriginRect,
+      progress: e,
+      radius: radius,
     );
-    if (clipper == null) {
-      return content;
+
+    if (!isReverse) {
+      final t =
+          ((raw - PeekAnchorMorphTransition.pageFadeStart) /
+                  (PeekAnchorMorphTransition.pageFadeEnd -
+                      PeekAnchorMorphTransition.pageFadeStart))
+              .clamp(0.0, 1.0);
+      final opacity = t * t * (3 - 2 * t);
+      return ClipRRect(
+        clipper: clipper,
+        clipBehavior: e >= 0.999 ? Clip.none : Clip.antiAlias,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            const ColoredBox(color: Color(0xFF0A0E17)),
+            Opacity(opacity: opacity, child: child),
+          ],
+        ),
+      );
     }
+
+    // Reverse collapse: shrink the container shell all the way back to the
+    // pressed card (`_visibleOriginRect`) while gently pulling and dissolving
+    // inner UI ahead of the tight final crop so text is never clipped sharply.
+    final contentT = ((raw - 0.36) / (0.95 - 0.36)).clamp(0.0, 1.0);
+    final contentOpacity = contentT * contentT * (3 - 2 * contentT);
+    final shellT = ((raw - 0.02) / (0.20 - 0.02)).clamp(0.0, 1.0);
+    final shellOpacity = shellT * shellT * (3 - 2 * shellT);
+
+    final originCenter = _visibleOriginRect.center;
+    final pullAlignment = screen.width > 0 && screen.height > 0
+        ? Alignment(
+            ((originCenter.dx / screen.width) * 2.0 - 1.0).clamp(-1.0, 1.0),
+            ((originCenter.dy / screen.height) * 2.0 - 1.0).clamp(-1.0, 1.0),
+          )
+        : Alignment.center;
+    final pullScale = ui.lerpDouble(0.86, 1.0, e)!;
+    final coverWidget = widget.source ?? widget.poster;
+    final coverAlpha = ((1.0 - contentOpacity) * shellOpacity).clamp(0.0, 1.0);
+
     return ClipRRect(
       clipper: clipper,
       clipBehavior: e >= 0.999 ? Clip.none : Clip.antiAlias,
-      child: content,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (shellOpacity > 0.001)
+            Opacity(
+              opacity: shellOpacity,
+              child: const ColoredBox(color: Color(0xFF0A0F1D)),
+            ),
+          if (scrolledOut && coverWidget != null && coverAlpha > 0.001)
+            Positioned.fill(
+              key: const Key('scrolled-cover-box'),
+              child: Opacity(
+                opacity: coverAlpha,
+                child: FittedBox(
+                  fit: BoxFit.cover,
+                  alignment: _edgeAlignment,
+                  child: SizedBox(
+                    width: _visibleOriginRect.width > 0
+                        ? _visibleOriginRect.width
+                        : 200,
+                    height: _visibleOriginRect.height > 0
+                        ? _visibleOriginRect.height
+                        : 300,
+                    child: coverWidget,
+                  ),
+                ),
+              ),
+            ),
+          Opacity(
+            opacity: contentOpacity,
+            child: Transform.scale(
+              scale: pullScale,
+              alignment: pullAlignment,
+              child: child,
+            ),
+          ),
+        ],
+      ),
     );
   }
 

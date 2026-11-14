@@ -2697,6 +2697,9 @@ class PlaybackPageState extends ConsumerState<PlaybackPage> {
             const SingleActivator(LogicalKeyboardKey.keyF): () {
               unawaited(_toggleFullScreen());
             },
+            const SingleActivator(LogicalKeyboardKey.keyC): () {
+              unawaited(_showAudioEnhancementSheet());
+            },
             const SingleActivator(LogicalKeyboardKey.keyD, control: true):
                 _toggleDiagnostics,
             const SingleActivator(LogicalKeyboardKey.keyP): () {

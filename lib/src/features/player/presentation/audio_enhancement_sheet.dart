@@ -1,5 +1,6 @@
 import 'package:embyplayer/src/app/glass.dart';
 import 'package:embyplayer/src/app/theme.dart';
+import 'package:embyplayer/src/core/presentation/peek_keycap_badge.dart';
 import 'package:embyplayer/src/core/presentation/peek_smooth_scroll.dart';
 import 'package:embyplayer/src/features/player/domain/audio_enhancement_settings.dart';
 import 'package:embyplayer/src/features/player/domain/audio_equalizer_settings.dart';
@@ -58,26 +59,29 @@ class _AudioEnhancementSheetState extends State<AudioEnhancementSheet>
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 640,
-      constraints: const BoxConstraints(maxHeight: 640),
+    return GlassSheet(
+      borderRadius: AppRadius.borderStage,
+      radius: AppRadius.stage,
+      blur: 24.0,
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-      decoration: AppGlass.decoration(radius: 24, elevated: true),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _buildHeader(context),
-          const SizedBox(height: 16),
-          _buildTabBar(),
-          const SizedBox(height: 16),
-          Flexible(
-            child: TabBarView(
-              controller: _tabController,
-              children: [_buildVideoShadersTab(), _buildAudioEqualizerTab()],
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640, maxHeight: 640),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildHeader(context),
+            const SizedBox(height: 16),
+            _buildTabBar(),
+            const SizedBox(height: 16),
+            Flexible(
+              child: TabBarView(
+                controller: _tabController,
+                children: [_buildVideoShadersTab(), _buildAudioEqualizerTab()],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -102,13 +106,19 @@ class _AudioEnhancementSheetState extends State<AudioEnhancementSheet>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                '音画升维与调音控制台',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                ),
+              const Row(
+                children: [
+                  Text(
+                    '音画升维与调音控制台',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                  SizedBox(width: 8),
+                  PeekKeycapBadge('C'),
+                ],
               ),
               const SizedBox(height: 2),
               Text(
@@ -121,10 +131,14 @@ class _AudioEnhancementSheetState extends State<AudioEnhancementSheet>
             ],
           ),
         ),
-        IconButton(
-          icon: const Icon(Icons.close_rounded, color: Colors.white70),
-          onPressed: () => Navigator.of(context).pop(),
-          splashRadius: 20,
+        PeekKeycapTooltip(
+          message: '关闭（Esc）',
+          shortcut: 'Esc',
+          child: IconButton(
+            icon: const Icon(Icons.close_rounded, color: Colors.white70),
+            onPressed: () => Navigator.of(context).pop(),
+            splashRadius: 20,
+          ),
         ),
       ],
     );
@@ -135,13 +149,13 @@ class _AudioEnhancementSheetState extends State<AudioEnhancementSheet>
       height: 40,
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppRadius.borderInput,
       ),
       child: TabBar(
         controller: _tabController,
         indicator: BoxDecoration(
           color: AppColors.spotlight.withValues(alpha: 0.2),
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: AppRadius.borderButton,
           border: Border.all(
             color: AppColors.spotlight.withValues(alpha: 0.6),
             width: 1.5,
@@ -276,7 +290,7 @@ class _AudioEnhancementSheetState extends State<AudioEnhancementSheet>
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: AppRadius.borderInput,
           onTap: () {
             setState(() => _shaderPreset = preset);
             widget.onShaderPresetChanged(preset);
@@ -287,7 +301,7 @@ class _AudioEnhancementSheetState extends State<AudioEnhancementSheet>
               color: isSelected
                   ? AppColors.spotlight.withValues(alpha: 0.1)
                   : Colors.white.withValues(alpha: 0.04),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: AppRadius.borderInput,
               border: Border.all(
                 color: isSelected
                     ? AppColors.spotlight.withValues(alpha: 0.8)
@@ -329,7 +343,7 @@ class _AudioEnhancementSheetState extends State<AudioEnhancementSheet>
                             ),
                             decoration: BoxDecoration(
                               color: loadColor.withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(6),
+                              borderRadius: AppRadius.borderButton,
                             ),
                             child: Text(
                               preset.gpuLoad,
@@ -468,7 +482,7 @@ class _AudioEnhancementSheetState extends State<AudioEnhancementSheet>
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
               decoration: BoxDecoration(
                 color: Colors.white.withValues(alpha: 0.03),
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: AppRadius.borderCard,
                 border: Border.all(color: Colors.white10),
               ),
               child: LayoutBuilder(

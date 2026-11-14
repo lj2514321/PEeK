@@ -1,10 +1,11 @@
 import 'dart:async';
 
+import 'package:embyplayer/src/core/presentation/peek_motion.dart';
 import 'package:embyplayer/src/features/player/domain/playback_plan.dart';
 import 'package:embyplayer/src/features/player/presentation/global_playback_coordinator.dart';
 import 'package:embyplayer/src/features/player/presentation/playback_runtime.dart';
 import 'package:embyplayer/src/features/servers/domain/media_item.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
@@ -292,4 +293,68 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'GlobalPlaybackCoordinator expandFromMini pushes TheatricalIrisPageRoute',
+    (tester) async {
+      final pushed = <Route<dynamic>>[];
+      final observer = _CoordinatorNavObserver(pushed);
+      final runtime = _FakeRuntime();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            navigatorObservers: [observer],
+            home: Consumer(
+              builder: (context, ref, _) => Scaffold(
+                body: Center(
+                  child: FilledButton(
+                    onPressed: () {
+                      final notifier = ref.read(
+                        globalPlaybackCoordinatorProvider.notifier,
+                      );
+                      notifier.registerActivePlayback(
+                        account: null,
+                        item: const MediaItem(
+                          id: 'mini-m1',
+                          name: 'Mini Movie',
+                          kind: MediaItemKind.movie,
+                        ),
+                        plan: PlaybackPlan(
+                          itemId: 'mini-m1',
+                          mediaSourceId: 'src-mini',
+                          playSessionId: 'sess-mini',
+                          streamUri: Uri.parse('http://localhost/video.mp4'),
+                          method: PlaybackMethod.directPlay,
+                        ),
+                        runtime: runtime,
+                      );
+                      notifier.minimize();
+                      notifier.expand(context);
+                    },
+                    child: const Text('ExpandMini'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('ExpandMini'));
+      await tester.pump();
+      expect(pushed.last, isA<TheatricalIrisPageRoute<void>>());
+      await tester.pumpAndSettle();
+    },
+  );
+}
+
+class _CoordinatorNavObserver extends NavigatorObserver {
+  _CoordinatorNavObserver(this.pushed);
+  final List<Route<dynamic>> pushed;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    pushed.add(route);
+  }
 }

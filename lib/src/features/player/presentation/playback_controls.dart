@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:embyplayer/src/app/glass.dart';
 import 'package:embyplayer/src/app/theme.dart';
 import 'package:embyplayer/src/core/presentation/peek_border_beam.dart';
+import 'package:embyplayer/src/core/presentation/peek_keycap_badge.dart';
 import 'package:embyplayer/src/core/presentation/peek_magnetic_button.dart';
 import 'package:embyplayer/src/core/presentation/peek_spring.dart';
 import 'package:embyplayer/src/features/player/domain/playback_plan.dart';
@@ -472,7 +473,8 @@ class _PlaybackTopBar extends StatelessWidget {
                   if (onAudioEnhancement != null) ...[
                     _ControlIconButton(
                       key: const ValueKey('player-audio-enhancement'),
-                      tooltip: '音画增强与夜间模式',
+                      tooltip: '音画增强与夜间模式（C）',
+                      shortcut: 'C',
                       icon: Icons.graphic_eq_rounded,
                       onPressed: onAudioEnhancement!,
                     ),
@@ -700,7 +702,7 @@ class _PlaybackBottomBar extends StatelessWidget {
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(radius),
                   child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                    filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
                     child: Padding(
                       padding: EdgeInsets.fromLTRB(
                         compact ? 12 : 18,
@@ -1085,12 +1087,14 @@ class _ControlIconButton extends StatelessWidget {
   const _ControlIconButton({
     super.key,
     required this.tooltip,
+    this.shortcut,
     required this.icon,
     required this.onPressed,
     this.prominent = false,
   });
 
   final String tooltip;
+  final String? shortcut;
   final IconData icon;
   final VoidCallback? onPressed;
   final bool prominent;
@@ -1112,7 +1116,6 @@ class _ControlIconButton extends StatelessWidget {
           ],
         ),
         child: IconButton(
-          tooltip: tooltip,
           visualDensity: VisualDensity.compact,
           onPressed: onPressed,
           style: IconButton.styleFrom(
@@ -1127,7 +1130,6 @@ class _ControlIconButton extends StatelessWidget {
       );
     } else {
       button = IconButton(
-        tooltip: tooltip,
         visualDensity: VisualDensity.compact,
         onPressed: onPressed,
         style: IconButton.styleFrom(
@@ -1139,12 +1141,16 @@ class _ControlIconButton extends StatelessWidget {
       );
     }
 
-    return PeekMagneticButton(
-      enabled: onPressed != null,
-      maxOffset: prominent ? 5.0 : 3.5,
-      pressScale: prominent ? 0.92 : 0.94,
-      hoverScale: prominent ? 1.05 : 1.04,
-      child: button,
+    return PeekKeycapTooltip(
+      message: tooltip,
+      shortcut: shortcut,
+      child: PeekMagneticButton(
+        enabled: onPressed != null,
+        maxOffset: prominent ? 5.0 : 3.5,
+        pressScale: prominent ? 0.92 : 0.94,
+        hoverScale: prominent ? 1.05 : 1.04,
+        child: button,
+      ),
     );
   }
 }

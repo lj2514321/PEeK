@@ -1,4 +1,5 @@
 import 'package:embyplayer/src/app/theme.dart';
+import 'package:embyplayer/src/features/download/data/download_manager_service.dart';
 import 'package:embyplayer/src/features/local_library/domain/local_media_library.dart';
 import 'package:embyplayer/src/features/player/domain/playback_settings.dart';
 import 'package:embyplayer/src/features/servers/domain/server.dart';
@@ -48,6 +49,66 @@ void main() {
 
     expect(switchedProfileId, study.profile.id);
   });
+
+  testWidgets(
+    'intercepts switching server when background downloads are in progress',
+    (tester) async {
+      String? switchedProfileId;
+      final state = _state();
+
+      // Seed an active downloading task in DownloadManagerService
+      final mockTask = DownloadTaskItem(
+        id: 'active-task-1',
+        itemId: 'item-1',
+        title: '测试下载视频',
+        status: DownloadTaskStatus.downloading,
+        url: 'http://test/file.mp4',
+        savePath: 'file.mp4',
+        createdAt: DateTime.now(),
+      );
+      DownloadManagerService.instance.tasksNotifier.value = [mockTask];
+      addTearDown(() {
+        DownloadManagerService.instance.tasksNotifier.value = [];
+      });
+
+      await tester.pumpWidget(
+        _app(
+          state: state,
+          onSwitch: (entry) async => switchedProfileId = entry.profile.id,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final study = state.accounts[1];
+      final switchButton = find.byKey(ValueKey('switch-${study.profile.id}'));
+      await tester.ensureVisible(switchButton);
+      await tester.pumpAndSettle();
+
+      // Tap switch button
+      await tester.tap(switchButton);
+      await tester.pumpAndSettle();
+
+      // Confirmation dialog should be intercepted and displayed
+      expect(find.text('正在进行下载任务'), findsOneWidget);
+      expect(find.textContaining('当前有 1 个正在进行的离线下载任务'), findsOneWidget);
+      expect(find.text('取消'), findsOneWidget);
+      expect(find.text('确认切换'), findsOneWidget);
+
+      // Tap '取消' - switch is cancelled
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(switchedProfileId, isNull);
+
+      // Tap switch again and confirm
+      await tester.tap(switchButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('确认切换'));
+      await tester.pump();
+
+      // Switch is now executed
+      expect(switchedProfileId, study.profile.id);
+    },
+  );
 
   testWidgets('offers a login action for a signed-out server', (tester) async {
     String? loginProfileId;

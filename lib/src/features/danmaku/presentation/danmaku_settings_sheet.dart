@@ -110,14 +110,16 @@ class _DanmakuSettingsSheetState extends State<DanmakuSettingsSheet> {
   Widget build(BuildContext context) {
     final offsetSec = _preferences.offsetMilliseconds / 1000.0;
 
-    return Container(
-      width: 460,
-      constraints: const BoxConstraints(maxHeight: 640),
+    return GlassSheet(
+      borderRadius: AppRadius.borderStage,
+      radius: AppRadius.stage,
+      blur: 24.0,
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-      decoration: AppGlass.decoration(radius: 24, elevated: true),
-      child: Material(
-        color: Colors.transparent,
-        child: Column(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460, maxHeight: 640),
+        child: Material(
+          color: Colors.transparent,
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -511,7 +513,7 @@ class _DanmakuSettingsSheetState extends State<DanmakuSettingsSheet> {
                                 filled: true,
                                 fillColor: Colors.white.withValues(alpha: 0.06),
                                 border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(10),
+                                  borderRadius: AppRadius.borderButton,
                                   borderSide: BorderSide.none,
                                 ),
                               ),
@@ -519,15 +521,11 @@ class _DanmakuSettingsSheetState extends State<DanmakuSettingsSheet> {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.spotlight,
-                              foregroundColor: Colors.black,
+                          FilledButton(
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(0, 44),
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 14,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
                               ),
                             ),
                             onPressed: _addBlockedKeyword,
@@ -560,7 +558,7 @@ class _DanmakuSettingsSheetState extends State<DanmakuSettingsSheet> {
                                 ),
                                 onDeleted: () => _removeBlockedKeyword(kw),
                                 shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(8),
+                                  borderRadius: AppRadius.borderBadge,
                                 ),
                               ),
                           ],
@@ -603,13 +601,13 @@ class _DanmakuSettingsSheetState extends State<DanmakuSettingsSheet> {
                                     vertical: 10,
                                   ),
                                   border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(10),
+                                    borderRadius: AppRadius.borderButton,
                                     borderSide: const BorderSide(
                                       color: Colors.white12,
                                     ),
                                   ),
                                   focusedBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(10),
+                                    borderRadius: AppRadius.borderButton,
                                     borderSide: const BorderSide(
                                       color: AppColors.spotlight,
                                     ),
@@ -624,13 +622,9 @@ class _DanmakuSettingsSheetState extends State<DanmakuSettingsSheet> {
                               ),
                             ),
                             const SizedBox(width: 8),
-                            ElevatedButton(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.spotlight,
-                                foregroundColor: Colors.black,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
+                            FilledButton(
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(0, 44),
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 14,
                                   vertical: 10,
@@ -643,10 +637,7 @@ class _DanmakuSettingsSheetState extends State<DanmakuSettingsSheet> {
                                   _danmakuInputController.clear();
                                 }
                               },
-                              child: const Text(
-                                '发射',
-                                style: TextStyle(fontWeight: FontWeight.bold),
-                              ),
+                              child: const Text('发射'),
                             ),
                           ],
                         ),
@@ -660,7 +651,7 @@ class _DanmakuSettingsSheetState extends State<DanmakuSettingsSheet> {
                             _showSearchSection = !_showSearchSection;
                           });
                         },
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: AppRadius.borderBadge,
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 4),
                           child: Row(
@@ -711,7 +702,7 @@ class _DanmakuSettingsSheetState extends State<DanmakuSettingsSheet> {
                                     alpha: 0.06,
                                   ),
                                   border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(10),
+                                    borderRadius: AppRadius.borderButton,
                                     borderSide: BorderSide.none,
                                   ),
                                 ),
@@ -719,15 +710,13 @@ class _DanmakuSettingsSheetState extends State<DanmakuSettingsSheet> {
                               ),
                             ),
                             const SizedBox(width: 8),
-                            ElevatedButton(
-                              style: ElevatedButton.styleFrom(
+                            OutlinedButton(
+                              style: OutlinedButton.styleFrom(
                                 backgroundColor: AppColors.surfaceHigh,
                                 foregroundColor: AppColors.spotlight,
+                                minimumSize: const Size(0, 44),
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 14,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
                                 ),
                               ),
                               onPressed: _searching ? null : _doSearch,
@@ -760,7 +749,7 @@ class _DanmakuSettingsSheetState extends State<DanmakuSettingsSheet> {
                             constraints: const BoxConstraints(maxHeight: 180),
                             decoration: BoxDecoration(
                               color: Colors.black26,
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: AppRadius.borderInput,
                               border: Border.all(color: Colors.white10),
                             ),
                             child: PeekSmoothScroll(
@@ -792,15 +781,13 @@ class _DanmakuSettingsSheetState extends State<DanmakuSettingsSheet> {
                                         fontSize: 12,
                                       ),
                                     ),
-                                    trailing: ElevatedButton(
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: AppColors.spotlight,
-                                        foregroundColor: Colors.black,
+                                    trailing: FilledButton(
+                                      style: FilledButton.styleFrom(
                                         padding: const EdgeInsets.symmetric(
                                           horizontal: 10,
                                           vertical: 4,
                                         ),
-                                        minimumSize: Size.zero,
+                                        minimumSize: const Size(0, 30),
                                         tapTargetSize:
                                             MaterialTapTargetSize.shrinkWrap,
                                         shape: RoundedRectangleBorder(
@@ -837,6 +824,7 @@ class _DanmakuSettingsSheetState extends State<DanmakuSettingsSheet> {
           ],
         ),
       ),
+      ),
     );
   }
 }
@@ -858,10 +846,10 @@ class _OffsetButton extends StatelessWidget {
       color: highlight
           ? AppColors.spotlight.withValues(alpha: 0.15)
           : Colors.white.withValues(alpha: 0.08),
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: AppRadius.borderBadge,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: AppRadius.borderBadge,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           child: Text(
@@ -904,7 +892,7 @@ class _AreaChip extends StatelessWidget {
       selectedColor: AppColors.spotlight,
       backgroundColor: Colors.white.withValues(alpha: 0.08),
       side: BorderSide.none,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      shape: RoundedRectangleBorder(borderRadius: AppRadius.borderBadge),
       onSelected: (_) => onSelected(),
     );
   }

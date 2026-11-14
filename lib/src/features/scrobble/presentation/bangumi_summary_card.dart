@@ -1,4 +1,5 @@
 import 'package:embyplayer/src/app/theme.dart';
+import 'package:embyplayer/src/core/presentation/peek_motion.dart';
 import 'package:embyplayer/src/features/scrobble/data/bangumi_scrobble_service.dart';
 import 'package:embyplayer/src/features/scrobble/data/bangumi_store.dart';
 import 'package:embyplayer/src/features/scrobble/domain/bangumi_profile.dart';
@@ -140,7 +141,7 @@ class _BangumiSummaryCardState extends State<BangumiSummaryCard> {
   }
 
   Future<void> _openBindingDialog() async {
-    await showDialog<bool>(
+    await peekShowDialog<bool>(
       context: context,
       builder: (context) => const Dialog(
         backgroundColor: Colors.transparent,
@@ -160,10 +161,10 @@ class _BangumiSummaryCardState extends State<BangumiSummaryCard> {
       margin: const EdgeInsets.only(top: 16),
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: const Color(0xFFF09199).withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(20),
+        color: AppColors.bangumiAccent.withValues(alpha: 0.08),
+        borderRadius: AppRadius.borderCard,
         border: Border.all(
-          color: const Color(0xFFF09199).withValues(alpha: 0.25),
+          color: AppColors.bangumiAccent.withValues(alpha: 0.25),
         ),
       ),
       child: Column(
@@ -174,8 +175,8 @@ class _BangumiSummaryCardState extends State<BangumiSummaryCard> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF09199).withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(8),
+                  color: AppColors.bangumiAccent.withValues(alpha: 0.2),
+                  borderRadius: AppRadius.borderBadge,
                 ),
                 child: const Row(
                   mainAxisSize: MainAxisSize.min,
@@ -183,7 +184,7 @@ class _BangumiSummaryCardState extends State<BangumiSummaryCard> {
                     Icon(
                       Icons.star_rounded,
                       size: 16,
-                      color: Color(0xFFF09199),
+                      color: AppColors.bangumiAccent,
                     ),
                     SizedBox(width: 4),
                     Text(
@@ -191,7 +192,7 @@ class _BangumiSummaryCardState extends State<BangumiSummaryCard> {
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFFF09199),
+                        color: AppColors.bangumiAccent,
                       ),
                     ),
                   ],
@@ -206,7 +207,7 @@ class _BangumiSummaryCardState extends State<BangumiSummaryCard> {
                   ),
                   decoration: BoxDecoration(
                     color: Colors.white.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: AppRadius.borderMicro,
                   ),
                   child: Text(
                     'Rank #${subject.rank}',
@@ -244,7 +245,7 @@ class _BangumiSummaryCardState extends State<BangumiSummaryCard> {
               if (_profile == null)
                 TextButton.icon(
                   style: TextButton.styleFrom(
-                    foregroundColor: const Color(0xFFF09199),
+                    foregroundColor: AppColors.bangumiAccent,
                     visualDensity: VisualDensity.compact,
                   ),
                   icon: const Icon(Icons.link_rounded, size: 16),
@@ -270,7 +271,7 @@ class _BangumiSummaryCardState extends State<BangumiSummaryCard> {
                       ),
                       decoration: BoxDecoration(
                         color: Colors.white.withValues(alpha: 0.05),
-                        borderRadius: BorderRadius.circular(6),
+                        borderRadius: AppRadius.borderMicro,
                         border: Border.all(color: Colors.white10),
                       ),
                       child: Text(
@@ -297,7 +298,7 @@ class _BangumiSummaryCardState extends State<BangumiSummaryCard> {
         height: 16,
         child: CircularProgressIndicator(
           strokeWidth: 2,
-          color: Color(0xFFF09199),
+          color: AppColors.bangumiAccent,
         ),
       );
     }
@@ -307,7 +308,7 @@ class _BangumiSummaryCardState extends State<BangumiSummaryCard> {
       tooltip: '标记 Bangumi 追番状态',
       initialValue: currentType,
       color: AppColors.surfaceHigh,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      shape: RoundedRectangleBorder(borderRadius: AppRadius.borderInput),
       onSelected: _changeCollection,
       itemBuilder: (context) {
         return BangumiCollectionType.values.map((type) {
@@ -319,7 +320,7 @@ class _BangumiSummaryCardState extends State<BangumiSummaryCard> {
                 Text(
                   type.label,
                   style: TextStyle(
-                    color: isSelected ? const Color(0xFFF09199) : Colors.white,
+                    color: isSelected ? AppColors.bangumiAccent : Colors.white,
                     fontWeight: isSelected
                         ? FontWeight.bold
                         : FontWeight.normal,
@@ -329,7 +330,7 @@ class _BangumiSummaryCardState extends State<BangumiSummaryCard> {
                   const Spacer(),
                   const Icon(
                     Icons.check_rounded,
-                    color: Color(0xFFF09199),
+                    color: AppColors.bangumiAccent,
                     size: 16,
                   ),
                 ],
@@ -341,10 +342,10 @@ class _BangumiSummaryCardState extends State<BangumiSummaryCard> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
-          color: const Color(0xFFF09199).withValues(alpha: 0.18),
-          borderRadius: BorderRadius.circular(8),
+          color: AppColors.bangumiAccent.withValues(alpha: 0.18),
+          borderRadius: AppRadius.borderBadge,
           border: Border.all(
-            color: const Color(0xFFF09199).withValues(alpha: 0.4),
+            color: AppColors.bangumiAccent.withValues(alpha: 0.4),
           ),
         ),
         child: Row(
@@ -355,14 +356,14 @@ class _BangumiSummaryCardState extends State<BangumiSummaryCard> {
               style: const TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFFF09199),
+                color: AppColors.bangumiAccent,
               ),
             ),
             const SizedBox(width: 4),
             const Icon(
               Icons.arrow_drop_down_rounded,
               size: 16,
-              color: Color(0xFFF09199),
+              color: AppColors.bangumiAccent,
             ),
           ],
         ),

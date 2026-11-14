@@ -15,14 +15,13 @@ class CinematicScrollPhysics extends BouncingScrollPhysics {
       const SpringDescription(mass: 0.7, stiffness: 120, damping: 14);
 }
 
-/// Global scroll behavior providing fluid physics and mouse drag scrolling across desktop.
+/// Global scroll behavior providing fluid physics across desktop without hijacking mouse text selection.
 class CinematicScrollBehavior extends MaterialScrollBehavior {
   const CinematicScrollBehavior();
 
   @override
   Set<PointerDeviceKind> get dragDevices => {
     PointerDeviceKind.touch,
-    PointerDeviceKind.mouse,
     PointerDeviceKind.stylus,
     PointerDeviceKind.trackpad,
   };

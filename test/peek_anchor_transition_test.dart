@@ -151,7 +151,7 @@ void main() {
   });
 
   testWidgets(
-    'reverse flight shifts destination by scrollOffset or suppresses when scrolled far',
+    'reverse flight shifts destination by scrollOffset and collapses container back to card when scrolled far',
     (tester) async {
       final controller = await _pump(tester);
       controller.value = 1.0;
@@ -169,12 +169,80 @@ void main() {
       final reverseStart = _paintedRect(tester);
       expect(reverseStart.top, closeTo(_slot.top - 100.0, 12.0));
 
-      // When scrolled past maxReverseFlightScrollOffset (280), flight is suppressed.
+      // At 360px scroll, the 540px poster (_slot.bottom = 616) is still 256px
+      // visible on screen, so the flyer remains active.
       scrollNotifier.value = 360.0;
       await tester.pump(const Duration(milliseconds: 30));
-      expect(find.byKey(const Key('flyer')), findsNothing);
+      expect(find.byKey(const Key('flying-poster-box')), findsOneWidget);
+
+      // Once scrolled past the poster bottom (650 > 616 - 24), the hero flyer
+      // yields to the container-cover retract, which keeps collapsing to _card.
+      scrollNotifier.value = 650.0;
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(find.byKey(const Key('flying-poster-box')), findsNothing);
       expect(_slotOpacity(tester), 1);
+      expect(find.byKey(const Key('scrolled-cover-box')), findsOneWidget);
+      final clip = _pageClipRect(tester);
+      expect(clip, isNotNull);
+      expect(clip!.width, lessThan(800));
       controller.stop();
+    },
+  );
+
+  testWidgets(
+    'handoff between page slot and flyer leaves no blank gap at [0.90, 0.999]',
+    (tester) async {
+      final controller = await _pump(tester);
+
+      // Forward arrival: at 0.95, page poster is already visible underneath while
+      // the flyer cross-fades out over it.
+      controller.value = 0.95;
+      await tester.pump();
+      expect(_slotOpacity(tester), 1);
+      expect(find.byKey(const Key('flying-poster-box')), findsOneWidget);
+
+      // Reverse departure: at 0.95, page poster stays visible while flyer
+      // fades in on top; by 0.85 flyer owns the slot and page poster hides.
+      controller.value = 1.0;
+      await tester.pump();
+      controller.reverse(from: 1.0);
+      controller.value = 0.95;
+      await tester.pump();
+      expect(_slotOpacity(tester), 1);
+      expect(find.byKey(const Key('flying-poster-box')), findsOneWidget);
+
+      controller.value = 0.85;
+      await tester.pump();
+      expect(_slotOpacity(tester), 0);
+      expect(find.byKey(const Key('flying-poster-box')), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'reverse transition collapses container clip and border smoothly back onto originRect',
+    (tester) async {
+      final controller = await _pump(tester);
+      controller.value = 1.0;
+      await tester.pump();
+
+      controller.reverse(from: 1.0);
+      controller.value = 0.70;
+      await tester.pump();
+      final earlyClip = _pageClipRect(tester)!;
+      expect(earlyClip.width, lessThan(800));
+      expect(earlyClip.width, greaterThan(_card.width));
+      expect(find.byKey(const ValueKey('anchor-border')), findsOneWidget);
+      expect(find.byKey(const ValueKey('anchor-shadow')), findsOneWidget);
+
+      controller.value = 0.15;
+      await tester.pump();
+      final lateClip = _pageClipRect(tester)!;
+      expect(lateClip.width, lessThan(earlyClip.width));
+      expect(
+        (lateClip.center - _card.center).distance,
+        lessThan((earlyClip.center - _card.center).distance),
+      );
+      expect(find.byKey(const ValueKey('anchor-border')), findsOneWidget);
     },
   );
 

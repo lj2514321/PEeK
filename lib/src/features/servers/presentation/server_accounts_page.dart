@@ -1,9 +1,12 @@
 import 'package:embyplayer/src/app/glass.dart';
 import 'package:embyplayer/src/app/theme.dart';
 import 'package:embyplayer/src/core/domain/playback_settings.dart';
+import 'package:embyplayer/src/features/download/data/download_manager_service.dart';
 import 'package:embyplayer/src/features/local_library/domain/local_media_library.dart';
 import 'package:embyplayer/src/features/settings/presentation/playback_settings_section.dart';
 import 'package:embyplayer/src/features/servers/domain/server.dart';
+import 'package:embyplayer/src/core/presentation/peek_motion.dart';
+import 'package:embyplayer/src/core/presentation/peek_page_header.dart';
 import 'package:embyplayer/src/core/presentation/peek_smooth_scroll.dart';
 import 'package:embyplayer/src/features/scrobble/data/bangumi_store.dart';
 import 'package:embyplayer/src/features/scrobble/domain/bangumi_profile.dart';
@@ -151,7 +154,8 @@ class ServerAccountsPage extends StatelessWidget {
                           active: accounts[index].profile.id == activeId,
                           compact: compact,
                           busy: accounts[index].profile.id == busyProfileId,
-                          onSwitch: () => onSwitch(accounts[index]),
+                          onSwitch: () =>
+                              _confirmSwitch(context, accounts[index]),
                           onLogin: () => onLogin(accounts[index]),
                           onLogout: () =>
                               _confirmLogout(context, accounts[index]),
@@ -173,17 +177,55 @@ class ServerAccountsPage extends StatelessWidget {
     );
   }
 
+  Future<void> _confirmSwitch(
+    BuildContext context,
+    ServerAccountEntry account,
+  ) async {
+    final activeDownloads =
+        DownloadManagerService.instance.activeDownloadingCount;
+    if (activeDownloads > 0) {
+      final confirmed = await peekShowDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('正在进行下载任务'),
+          content: Text(
+            '当前有 $activeDownloads 个正在进行的离线下载任务。\n\n'
+            '切换到「${account.profile.name}」将暂停当前下载，是否继续？',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('确认切换'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+    }
+    await onSwitch(account);
+  }
+
   Future<void> _confirmLogout(
     BuildContext context,
     ServerAccountEntry account,
   ) async {
-    final confirmed = await showDialog<bool>(
+    final activeDownloads =
+        DownloadManagerService.instance.activeDownloadingCount;
+    final confirmed = await peekShowDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('退出这个账号？'),
         content: Text(
-          '将从本机删除 ${account.profile.userName} 的登录令牌，'
-          '但会保留 ${account.profile.name} 的服务器资料，之后可以重新登录。',
+          activeDownloads > 0
+              ? '当前有 $activeDownloads 个正在进行的离线下载任务，退出账号将终止这些任务。\n\n'
+                '将从本机删除 ${account.profile.userName} 的登录令牌，'
+                '但会保留 ${account.profile.name} 的服务器资料，之后可以重新登录。'
+              : '将从本机删除 ${account.profile.userName} 的登录令牌，'
+                '但会保留 ${account.profile.name} 的服务器资料，之后可以重新登录。',
         ),
         actions: [
           TextButton(
@@ -204,14 +246,21 @@ class ServerAccountsPage extends StatelessWidget {
     BuildContext context,
     ServerAccountEntry account,
   ) async {
-    final confirmed = await showDialog<bool>(
+    final activeDownloads =
+        DownloadManagerService.instance.activeDownloadingCount;
+    final confirmed = await peekShowDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('移除服务器资料？'),
         content: Text(
-          '将从 PEeK 移除 ${account.profile.name} / '
-          '${account.profile.userName}，并删除本机保存的登录令牌。'
-          '服务器上的媒体和观看记录不会被删除。',
+          activeDownloads > 0
+              ? '当前有 $activeDownloads 个正在进行的离线下载任务，移除该服务器将终止并清理这些任务。\n\n'
+                '将从 PEeK 移除 ${account.profile.name} / '
+                '${account.profile.userName}，并删除本机保存的登录令牌。'
+                '服务器上的媒体和观看记录不会被删除。'
+              : '将从 PEeK 移除 ${account.profile.name} / '
+                '${account.profile.userName}，并删除本机保存的登录令牌。'
+                '服务器上的媒体和观看记录不会被删除。',
         ),
         actions: [
           TextButton(
@@ -241,44 +290,19 @@ class _PageHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final copy = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'PROJECTION SOURCES',
-          style: Theme.of(
-            context,
-          ).textTheme.labelSmall?.copyWith(color: AppColors.spotlight),
-        ),
-        const SizedBox(height: 8),
-        Text('设置', style: Theme.of(context).textTheme.headlineMedium),
-        const SizedBox(height: 8),
-        const Text(
-          '调整播放质量，并管理本地媒体库与 Jellyfin / Emby 放映源。',
-          style: TextStyle(color: AppColors.textSecondary),
-        ),
-      ],
-    );
-    final action = FilledButton.icon(
-      key: const ValueKey('add-server-from-settings'),
-      onPressed: onAddServer,
-      icon: const Icon(Icons.add_rounded),
-      label: const Text('添加服务器'),
-    );
-
-    if (compact) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [copy, const SizedBox(height: 20), action],
-      );
-    }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Expanded(child: copy),
-        const SizedBox(width: 24),
-        action,
-      ],
+    return PeekPageHeader(
+      eyebrow: 'PROJECTION SOURCES',
+      eyebrowColor: AppColors.spotlight,
+      title: '设置',
+      subtitle: '调整播放质量，并管理本地媒体库与 Jellyfin / Emby 放映源。',
+      leadingIcon: Icons.tune_rounded,
+      compact: compact,
+      trailing: FilledButton.icon(
+        key: const ValueKey('add-server-from-settings'),
+        onPressed: onAddServer,
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('添加服务器'),
+      ),
     );
   }
 }
@@ -327,7 +351,7 @@ class _LocalLibrarySection extends StatelessWidget {
                       dimension: 16,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.create_new_folder_outlined),
+                  : const Icon(Icons.create_new_folder_rounded),
               label: const Text('添加文件夹'),
             ),
           ],
@@ -340,7 +364,7 @@ class _LocalLibrarySection extends StatelessWidget {
             decoration: AppGlass.decoration(radius: 16),
             child: const Row(
               children: [
-                Icon(Icons.folder_copy_outlined, color: AppColors.textTertiary),
+                Icon(Icons.folder_copy_rounded, color: AppColors.textTertiary),
                 SizedBox(width: 14),
                 Expanded(
                   child: Text(
@@ -370,7 +394,7 @@ class _LocalLibrarySection extends StatelessWidget {
     BuildContext context,
     LocalMediaLibrary library,
   ) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await peekShowDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('移除本地媒体库？'),
@@ -408,7 +432,7 @@ class _LocalLibraryCard extends StatelessWidget {
       key: ValueKey('local-library-${library.id}'),
       constraints: const BoxConstraints(minHeight: 82),
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-      decoration: AppGlass.decoration(radius: 16),
+      decoration: AppGlass.decoration(radius: AppRadius.card),
       child: Row(
         children: [
           Container(
@@ -416,7 +440,7 @@ class _LocalLibraryCard extends StatelessWidget {
             height: 48,
             decoration: BoxDecoration(
               color: AppColors.spotlight.withValues(alpha: 0.11),
-              borderRadius: BorderRadius.circular(13),
+              borderRadius: AppRadius.borderInput,
             ),
             child: const Icon(
               Icons.folder_copy_rounded,
@@ -494,11 +518,11 @@ class _ActiveSourceStage extends StatelessWidget {
         color: account == null
             ? AppColors.surfaceHigh
             : AppColors.spotlight.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: AppRadius.borderCard,
       ),
       child: Icon(
         account == null
-            ? Icons.settings_input_component_outlined
+            ? Icons.settings_input_component_rounded
             : Icons.cell_tower_rounded,
         color: account == null ? AppColors.textTertiary : AppColors.spotlight,
       ),
@@ -551,11 +575,13 @@ class _ActiveSourceStage extends StatelessWidget {
       ],
     );
 
-    return Container(
-      constraints: const BoxConstraints(minHeight: 180),
-      clipBehavior: Clip.antiAlias,
-      decoration: AppGlass.decoration(radius: 20, elevated: true),
-      child: Stack(
+    return AppGlass.surface(
+      radius: AppRadius.stage,
+      elevated: true,
+      blur: 24,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 180),
+        child: Stack(
         children: [
           Positioned(
             left: 0,
@@ -593,8 +619,9 @@ class _ActiveSourceStage extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
+    ),
+  );
+}
 }
 
 class _SourceMetric extends StatelessWidget {
@@ -610,7 +637,7 @@ class _SourceMetric extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 13),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: AppRadius.borderButton,
         border: Border.all(
           color: Colors.white.withValues(alpha: 0.18),
           width: 1.0,
@@ -760,7 +787,7 @@ class _ServerAccountCard extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 112),
         padding: const EdgeInsets.all(18),
         decoration: AppGlass.decoration(
-          radius: 16,
+          radius: AppRadius.card,
           tint: active ? AppColors.glassSelected : AppColors.glassSurface,
         ),
         child: compact
@@ -818,12 +845,12 @@ class _ServerGlyph extends StatelessWidget {
         color: active
             ? AppColors.spotlight.withValues(alpha: 0.13)
             : AppColors.surfaceHigh,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppRadius.borderCard,
       ),
       child: Icon(
         kind == ServerKind.jellyfin
             ? Icons.play_circle_outline_rounded
-            : Icons.smart_display_outlined,
+            : Icons.smart_display_rounded,
         color: active ? AppColors.spotlight : AppColors.textSecondary,
       ),
     );
@@ -852,7 +879,7 @@ class _ConnectionBadge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.11),
-        borderRadius: BorderRadius.circular(99),
+        borderRadius: AppRadius.borderCapsule,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -883,7 +910,7 @@ class _EmptyAccounts extends StatelessWidget {
       child: Column(
         children: [
           const Icon(
-            Icons.settings_input_component_outlined,
+            Icons.settings_input_component_rounded,
             size: 40,
             color: AppColors.textTertiary,
           ),
@@ -916,7 +943,7 @@ class _SecurityNote extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Icon(
-          Icons.shield_outlined,
+          Icons.shield_rounded,
           size: 18,
           color: AppColors.textTertiary,
         ),
@@ -966,7 +993,7 @@ class _BangumiSettingsSectionState extends State<_BangumiSettingsSection> {
   }
 
   Future<void> _openBindingDialog() async {
-    await showDialog<bool>(
+    await peekShowDialog<bool>(
       context: context,
       builder: (context) => const Dialog(
         backgroundColor: Colors.transparent,
@@ -993,14 +1020,14 @@ class _BangumiSettingsSectionState extends State<_BangumiSettingsSection> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF09199).withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(6),
+                  color: AppColors.bangumiAccent.withValues(alpha: 0.18),
+                  borderRadius: AppRadius.borderButton,
                 ),
                 child: const Text(
                   '已授权联动',
                   style: TextStyle(
                     fontSize: 11,
-                    color: Color(0xFFF09199),
+                    color: AppColors.bangumiAccent,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -1010,18 +1037,21 @@ class _BangumiSettingsSectionState extends State<_BangumiSettingsSection> {
         const SizedBox(height: 14),
         Container(
           padding: const EdgeInsets.all(20),
-          decoration: AppGlass.decoration(radius: 20, elevated: false),
+          decoration: AppGlass.decoration(
+            radius: AppRadius.card,
+            elevated: false,
+          ),
           child: Row(
             children: [
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF09199).withValues(alpha: 0.15),
+                  color: AppColors.bangumiAccent.withValues(alpha: 0.15),
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(
                   Icons.tv_rounded,
-                  color: Color(0xFFF09199),
+                  color: AppColors.bangumiAccent,
                   size: 24,
                 ),
               ),
@@ -1055,13 +1085,12 @@ class _BangumiSettingsSectionState extends State<_BangumiSettingsSection> {
                 ),
               ),
               const SizedBox(width: 16),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFF09199),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.bangumiAccent,
                   foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
+                  minimumSize: const Size(0, 42),
+                  shape: AppRadius.shapeButton,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 16,
                     vertical: 10,

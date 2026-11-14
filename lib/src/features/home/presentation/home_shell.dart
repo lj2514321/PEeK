@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:dio/dio.dart';
 import 'package:embyplayer/src/app/app_chrome.dart';
 import 'package:embyplayer/src/app/glass.dart';
 import 'package:embyplayer/src/app/theme.dart';
 import 'package:embyplayer/src/core/network/network_providers.dart';
 import 'package:embyplayer/src/core/network/session_expiry_coordinator.dart';
+import 'package:embyplayer/src/core/presentation/peek_keycap_badge.dart';
 import 'package:embyplayer/src/core/presentation/peek_motion.dart';
 import 'package:embyplayer/src/core/presentation/peek_smooth_scroll.dart';
 import 'package:embyplayer/src/features/analytics/presentation/analytics_dashboard_page.dart';
@@ -63,12 +65,16 @@ class _HomeShellState extends ConsumerState<HomeShell>
   bool _routeTransitioning = false;
   Animation<double>? _routeSecondaryAnimation;
   late final StreamSubscription<SessionExpiryEvent> _sessionExpirySubscription;
+  bool _serverOffline = false;
+  bool _isReconnectingServer = false;
+  bool _dismissedOfflineBanner = false;
+  late final StreamSubscription<bool> _connectivitySubscription;
 
   static const _destinations = [
-    _AppDestination('首页', Icons.home_outlined, Icons.home_rounded),
+    _AppDestination('首页', Icons.home_rounded, Icons.home_rounded),
     _AppDestination(
       '媒体库',
-      Icons.video_library_outlined,
+      Icons.video_library_rounded,
       Icons.video_library_rounded,
     ),
     _AppDestination(
@@ -76,12 +82,12 @@ class _HomeShellState extends ConsumerState<HomeShell>
       Icons.favorite_border_rounded,
       Icons.favorite_rounded,
     ),
-    _AppDestination('设置', Icons.tune_outlined, Icons.tune_rounded),
+    _AppDestination('设置', Icons.tune_rounded, Icons.tune_rounded),
     _AppDestination('演员', Icons.people_outline_rounded, Icons.people_rounded),
-    _AppDestination('仪表盘', Icons.analytics_outlined, Icons.analytics_rounded),
+    _AppDestination('仪表盘', Icons.analytics_rounded, Icons.analytics_rounded),
     _AppDestination(
       '下载',
-      Icons.downloading_outlined,
+      Icons.downloading_rounded,
       Icons.downloading_rounded,
     ),
   ];
@@ -103,6 +109,19 @@ class _HomeShellState extends ConsumerState<HomeShell>
         .read(sessionExpiryProvider)
         .events
         .listen((event) => unawaited(_handleSessionExpired(event)));
+    _connectivitySubscription = ref
+        .read(serverConnectivityProvider)
+        .stream
+        .listen((isOffline) {
+      if (mounted) {
+        setState(() {
+          _serverOffline = isOffline;
+          if (isOffline) {
+            _dismissedOfflineBanner = false;
+          }
+        });
+      }
+    });
     Future<void>.microtask(_restoreSession);
     Future<void>.microtask(_restoreLocalLibraries);
     Future<void>.microtask(_restorePlaybackSettings);
@@ -140,6 +159,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
     _routeSecondaryAnimation?.removeStatusListener(_onRouteSecondaryStatus);
     _sidebarController.dispose();
     _sessionExpirySubscription.cancel();
+    _connectivitySubscription.cancel();
     super.dispose();
   }
 
@@ -551,6 +571,77 @@ class _HomeShellState extends ConsumerState<HomeShell>
     ).showSnackBar(const SnackBar(content: Text('登录已失效，请重新登录服务器。')));
   }
 
+  Future<void> _retryServerConnection() async {
+    if (_isReconnectingServer) return;
+    setState(() => _isReconnectingServer = true);
+    final account = _authenticatedServer;
+    final server = account?.server ?? _discoveredServer;
+    if (server != null) {
+      try {
+        final apiUri = server.apiBaseUri.resolve('System/Info/Public');
+        final dio = ref.read(dioProvider);
+        await dio.getUri(
+          apiUri,
+          options: Options(
+            sendTimeout: const Duration(seconds: 4),
+            receiveTimeout: const Duration(seconds: 4),
+          ),
+        );
+        if (mounted) {
+          ref.read(serverConnectivityProvider).reportOnline();
+          setState(() {
+            _serverOffline = false;
+            _isReconnectingServer = false;
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              duration: Duration(seconds: 2),
+              content: Text('已成功恢复与服务器的连接。'),
+            ),
+          );
+        }
+        return;
+      } catch (_) {
+        // Server still unreachable
+      }
+    }
+    if (mounted) {
+      setState(() => _isReconnectingServer = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          duration: Duration(seconds: 2),
+          content: Text('连接失败，服务器暂不可达，请检查网络或稍后重试。'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _showKeyboardShortcutsDialog() async {
+    await peekShow3DDialog<void>(
+      context: context,
+      builder: (context) => const _KeyboardShortcutsDialog(),
+    );
+  }
+
+  void _showMoreDestinationsSheet() {
+    peekShowSheet<void>(
+      context: context,
+      builder: (sheetContext) {
+        return _MoreDestinationsSheet(
+          selectedIndex: _selectedIndex,
+          onSelect: (index) {
+            Navigator.pop(sheetContext);
+            _selectDestination(index);
+          },
+          onShortcuts: () {
+            Navigator.pop(sheetContext);
+            _showKeyboardShortcutsDialog();
+          },
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return CallbackShortcuts(
@@ -560,6 +651,12 @@ class _HomeShellState extends ConsumerState<HomeShell>
           if (nav != null && nav.canPop()) {
             nav.maybePop();
           }
+        },
+        const SingleActivator(LogicalKeyboardKey.slash, shift: true): () {
+          _showKeyboardShortcutsDialog();
+        },
+        const SingleActivator(LogicalKeyboardKey.f1): () {
+          _showKeyboardShortcutsDialog();
         },
         const SingleActivator(LogicalKeyboardKey.keyK, control: true): () {
           _openSearch();
@@ -629,12 +726,30 @@ class _HomeShellState extends ConsumerState<HomeShell>
                 children: [
                   _TopCommandBar(
                     compact: compactContent,
+                    screenWidth: constraints.maxWidth,
+                    extendedRail: extendedRail,
                     destination: _destinations[_selectedIndex],
                     server: _discoveredServer,
                     account: _authenticatedServer,
                     searchBarKey: _topSearchBarKey,
                     onAccount: () => _selectDestination(3),
+                    onShortcuts: _showKeyboardShortcutsDialog,
                     isRouteTransitioning: _routeTransitioning,
+                  ),
+                  AnimatedSize(
+                    duration: AppMotion.responsive(context, AppMotion.standard),
+                    curve: AppMotion.enterCurve,
+                    child: (_serverOffline && !_dismissedOfflineBanner)
+                        ? _OfflineStatusBanner(
+                            serverName: _authenticatedServer?.server.name ??
+                                _discoveredServer?.name ??
+                                '媒体服务器',
+                            isReconnecting: _isReconnectingServer,
+                            onRetry: _retryServerConnection,
+                            onDismiss: () =>
+                                setState(() => _dismissedOfflineBanner = true),
+                          )
+                        : const SizedBox.shrink(),
                   ),
                   Expanded(
                     child: PeekIndexedTransitionStack(
@@ -824,26 +939,10 @@ class _HomeShellState extends ConsumerState<HomeShell>
                 ),
                 bottomNavigationBar: showRail
                     ? null
-                    : VisionGlassCapsuleIsland(
-                        margin: EdgeInsets.zero,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 2,
-                        ),
-                        child: NavigationBar(
-                          backgroundColor: Colors.transparent,
-                          elevation: 0,
-                          selectedIndex: _selectedIndex,
-                          onDestinationSelected: _selectDestination,
-                          destinations: [
-                            for (final destination in _destinations)
-                              NavigationDestination(
-                                icon: Icon(destination.icon),
-                                selectedIcon: Icon(destination.selectedIcon),
-                                label: destination.label,
-                              ),
-                          ],
-                        ),
+                    : _CompactBottomNav(
+                        selectedIndex: _selectedIndex,
+                        onDestinationSelected: _selectDestination,
+                        onOpenMore: _showMoreDestinationsSheet,
                       ),
               );
             },
@@ -872,7 +971,7 @@ class _KeepAliveDestinationState extends State<_KeepAliveDestination>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return TickerMode(enabled: widget.active, child: widget.child);
+    return widget.child;
   }
 }
 
@@ -986,9 +1085,34 @@ class _AppRailContents extends StatelessWidget {
   final bool canToggle;
   final VoidCallback onToggle;
 
+  static const List<int> _mediaGroup = [0, 1, 2, 4];
+  static const List<int> _utilityGroup = [5, 6, 3];
+
+  static double destinationYOffset(int index) {
+    switch (index) {
+      case 0:
+        return 0.0;
+      case 1:
+        return 52.0;
+      case 2:
+        return 104.0;
+      case 4:
+        return 156.0;
+      case 5:
+        return 224.0;
+      case 6:
+        return 276.0;
+      case 3:
+        return 328.0;
+      default:
+        return index * 52.0;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final pillWidth = 48.0 + (144.0 * progress);
+    final pillWidth = 44.0 + (148.0 * progress);
+    final listHorizontalPadding = 10.0 - (2.0 * progress);
     return Column(
       children: [
         _RailBrand(progress: _motionInterval(progress, 0.1, 0.55)),
@@ -1002,36 +1126,57 @@ class _AppRailContents extends StatelessWidget {
         Expanded(
           child: PeekSmoothScroll(
             child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
+              padding: EdgeInsets.symmetric(horizontal: listHorizontalPadding),
               children: [
                 Stack(
                   clipBehavior: Clip.none,
                   children: [
                     _LiquidRailIndicator(
+                      key: const ValueKey('liquid-rail-indicator'),
                       selectedIndex: selectedIndex,
                       pillWidth: pillWidth,
                     ),
                     Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        for (
-                          var index = 0;
-                          index < destinations.length;
-                          index++
-                        )
+                        // Media exploration group
+                        for (var i = 0; i < _mediaGroup.length; i++)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 8),
                             child: _RailDestination(
-                              destination: destinations[index],
+                              destination: destinations[_mediaGroup[i]],
                               extended: extended,
                               pillWidth: pillWidth,
                               revealProgress: _motionInterval(
                                 progress,
-                                0.22 + (index * 0.055),
-                                0.68 + (index * 0.055),
+                                0.22 + (i * 0.055),
+                                0.68 + (i * 0.055),
                               ),
-                              selected: index == selectedIndex,
-                              onTap: () => onSelected(index),
+                              selected: _mediaGroup[i] == selectedIndex,
+                              onTap: () => onSelected(_mediaGroup[i]),
+                            ),
+                          ),
+                        // Frosted architectural micro-divider
+                        _RailSectionDivider(
+                          extended: extended,
+                          progress: progress,
+                          label: '系统管理',
+                        ),
+                        // System utilities group
+                        for (var i = 0; i < _utilityGroup.length; i++)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: _RailDestination(
+                              destination: destinations[_utilityGroup[i]],
+                              extended: extended,
+                              pillWidth: pillWidth,
+                              revealProgress: _motionInterval(
+                                progress,
+                                0.44 + (i * 0.055),
+                                0.88 + (i * 0.055),
+                              ),
+                              selected: _utilityGroup[i] == selectedIndex,
+                              onTap: () => onSelected(_utilityGroup[i]),
                             ),
                           ),
                       ],
@@ -1054,6 +1199,7 @@ class _AppRailContents extends StatelessWidget {
 /// stretch like a liquid droplet across the gap before snapping into place.
 class _LiquidRailIndicator extends StatefulWidget {
   const _LiquidRailIndicator({
+    super.key,
     required this.selectedIndex,
     required this.pillWidth,
   });
@@ -1067,8 +1213,7 @@ class _LiquidRailIndicator extends StatefulWidget {
 
 class _LiquidRailIndicatorState extends State<_LiquidRailIndicator>
     with SingleTickerProviderStateMixin {
-  static const double _itemStride = 60.0;
-  static const double _pillHeight = 52.0;
+  static const double _pillHeight = 44.0;
 
   late final AnimationController _controller;
   late double _fromTop;
@@ -1077,7 +1222,7 @@ class _LiquidRailIndicatorState extends State<_LiquidRailIndicator>
   @override
   void initState() {
     super.initState();
-    _fromTop = widget.selectedIndex * _itemStride;
+    _fromTop = _AppRailContents.destinationYOffset(widget.selectedIndex);
     _toTop = _fromTop;
     _controller = AnimationController(
       vsync: this,
@@ -1091,7 +1236,7 @@ class _LiquidRailIndicatorState extends State<_LiquidRailIndicator>
     super.didUpdateWidget(oldWidget);
     if (widget.selectedIndex == oldWidget.selectedIndex) return;
 
-    final targetTop = widget.selectedIndex * _itemStride;
+    final targetTop = _AppRailContents.destinationYOffset(widget.selectedIndex);
     if (AppMotion.isTest || MediaQuery.disableAnimationsOf(context)) {
       _fromTop = targetTop;
       _toTop = targetTop;
@@ -1137,7 +1282,7 @@ class _LiquidRailIndicatorState extends State<_LiquidRailIndicator>
       builder: (context, child) {
         final top = _currentTopEdge;
         final bottom = _currentBottomEdge;
-        final height = (bottom - top).clamp(43.0, _pillHeight * 3.2);
+        final height = (bottom - top).clamp(36.0, _pillHeight * 3.2);
         final stretchRatio = height / _pillHeight;
         final scaleX = (1.0 / math.sqrt(stretchRatio)).clamp(0.84, 1.07);
         return Positioned(
@@ -1168,7 +1313,7 @@ class _LiquidRailIndicatorState extends State<_LiquidRailIndicator>
               color: Colors.white.withValues(alpha: 0.54),
               width: 1.2,
             ),
-            borderRadius: AppRadius.borderRadius,
+            borderRadius: BorderRadius.circular(22.0),
             boxShadow: [
               BoxShadow(
                 color: Colors.white.withValues(alpha: 0.18),
@@ -1242,13 +1387,14 @@ class _RailDestinationState extends State<_RailDestination> {
             alignment: Alignment.centerLeft,
             child: SizedBox(
               width: pillWidth,
-              height: 52,
+              height: 44,
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  // Circular glass hover indicator matching selected pill geometry
+                  // Circular glass hover indicator matching selected pill geometry (r=22)
                   Positioned.fill(
                     child: AnimatedOpacity(
+                      key: ValueKey('sidebar-destination-hover-${destination.label}'),
                       opacity: (_isHovered && !selected) ? 1.0 : 0.0,
                       duration: AppMotion.responsive(context, AppMotion.fast),
                       curve: Curves.easeOutCubic,
@@ -1267,7 +1413,7 @@ class _RailDestinationState extends State<_RailDestination> {
                               color: Colors.white.withValues(alpha: 0.44),
                               width: 1.1,
                             ),
-                            borderRadius: AppRadius.borderRadius,
+                            borderRadius: BorderRadius.circular(22.0),
                             boxShadow: [
                               BoxShadow(
                                 color: Colors.white.withValues(alpha: 0.12),
@@ -1285,7 +1431,7 @@ class _RailDestinationState extends State<_RailDestination> {
                     child: Material(
                       key: ValueKey('sidebar-destination-${destination.label}'),
                       color: Colors.transparent,
-                      borderRadius: AppRadius.borderRadius,
+                      borderRadius: BorderRadius.circular(22.0),
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
                         onTap: onTap,
@@ -1294,7 +1440,7 @@ class _RailDestinationState extends State<_RailDestination> {
                             setState(() => _isHovered = hovered);
                           }
                         },
-                        borderRadius: AppRadius.borderRadius,
+                        borderRadius: BorderRadius.circular(22.0),
                         hoverColor: Colors.transparent,
                         splashColor: Colors.white.withValues(alpha: 0.12),
                         highlightColor: Colors.transparent,
@@ -1302,12 +1448,12 @@ class _RailDestinationState extends State<_RailDestination> {
                           alignment: Alignment.centerLeft,
                           minWidth: 192,
                           maxWidth: 192,
-                          minHeight: 52,
-                          maxHeight: 52,
+                          minHeight: 44,
+                          maxHeight: 44,
                           child: Row(
                             children: [
                               SizedBox(
-                                width: 48,
+                                width: 44,
                                 child: Center(
                                   child: Transform.scale(
                                     scale: 1 + (0.08 * selection),
@@ -1531,20 +1677,26 @@ class _RailReveal extends StatelessWidget {
 class _TopCommandBar extends StatelessWidget {
   const _TopCommandBar({
     required this.compact,
+    required this.screenWidth,
+    required this.extendedRail,
     required this.destination,
     required this.server,
     required this.account,
     required this.searchBarKey,
     required this.onAccount,
+    required this.onShortcuts,
     this.isRouteTransitioning = false,
   });
 
   final bool compact;
+  final double screenWidth;
+  final bool extendedRail;
   final _AppDestination destination;
   final DiscoveredServer? server;
   final AuthenticatedServer? account;
   final GlobalKey<TopSearchBarState> searchBarKey;
   final VoidCallback onAccount;
+  final VoidCallback onShortcuts;
   final bool isRouteTransitioning;
 
   @override
@@ -1553,6 +1705,9 @@ class _TopCommandBar extends StatelessWidget {
     final captionMargin = defaultTargetPlatform == TargetPlatform.windows
         ? AppChrome.windowControlsWidth + 10.0
         : 0.0;
+    final compactSearch = compact || (extendedRail && screenWidth < 1180);
+    final denseHeading = compact || screenWidth < 1080;
+
     return Container(
       key: const ValueKey('top-command-bar'),
       margin: EdgeInsets.fromLTRB(horizontalMargin, 0, captionMargin, 4),
@@ -1596,14 +1751,49 @@ class _TopCommandBar extends StatelessWidget {
                 child: Row(
                   children: [
                     Expanded(
-                      child: _TopDestinationHeading(destination: destination),
+                      child: _TopDestinationHeading(
+                        destination: destination,
+                        dense: denseHeading,
+                      ),
                     ),
                     TopSearchBar(
                       key: searchBarKey,
                       account: account,
-                      compact: compact,
+                      compact: compactSearch,
                     ),
-                    SizedBox(width: compact ? 8 : 12),
+                    SizedBox(width: compact ? 6 : 10),
+                    if (!compact) ...[
+                      Tooltip(
+                        message: '键盘快捷键（? / F1）',
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            onTap: onShortcuts,
+                            borderRadius: AppRadius.borderButton,
+                            child: Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.10),
+                                borderRadius: AppRadius.borderButton,
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.28),
+                                  width: 1.0,
+                                ),
+                              ),
+                              child: const Center(
+                                child: Icon(
+                                  Icons.keyboard_rounded,
+                                  size: 18,
+                                  color: Colors.white70,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
                     _AccountStatus(
                       key: const ValueKey('top-account-status'),
                       server: server,
@@ -1623,9 +1813,13 @@ class _TopCommandBar extends StatelessWidget {
 }
 
 class _TopDestinationHeading extends StatelessWidget {
-  const _TopDestinationHeading({required this.destination});
+  const _TopDestinationHeading({
+    required this.destination,
+    this.dense = false,
+  });
 
   final _AppDestination destination;
+  final bool dense;
 
   @override
   Widget build(BuildContext context) {
@@ -1644,7 +1838,7 @@ class _TopDestinationHeading extends StatelessWidget {
                 height: 34,
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.20),
-                  borderRadius: AppRadius.borderRadius,
+                  borderRadius: AppRadius.borderButton,
                   border: Border.all(
                     color: Colors.white.withValues(alpha: 0.38),
                     width: 1,
@@ -1662,17 +1856,19 @@ class _TopDestinationHeading extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'CURRENT VIEW',
-                      maxLines: 1,
-                      style: TextStyle(
-                        color: Colors.white70,
-                        fontSize: 9,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 1.1,
+                    if (!dense) ...[
+                      const Text(
+                        'CURRENT VIEW',
+                        maxLines: 1,
+                        style: TextStyle(
+                          color: Colors.white70,
+                          fontSize: 9,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 1.1,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 1),
+                      const SizedBox(height: 1),
+                    ],
                     Text(
                       destination.label,
                       key: const ValueKey('top-destination-title'),
@@ -1708,7 +1904,7 @@ class _TopDestinationHeading extends StatelessWidget {
               height: 34,
               decoration: BoxDecoration(
                 color: Colors.white.withValues(alpha: 0.20),
-                borderRadius: AppRadius.borderRadius,
+                borderRadius: AppRadius.borderButton,
                 border: Border.all(
                   color: Colors.white.withValues(alpha: 0.38),
                   width: 1,
@@ -1739,17 +1935,19 @@ class _TopDestinationHeading extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'CURRENT VIEW',
-                    maxLines: 1,
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: 9,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 1.1,
+                  if (!dense) ...[
+                    const Text(
+                      'CURRENT VIEW',
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: Colors.white70,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 1.1,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 1),
+                    const SizedBox(height: 1),
+                  ],
                   KeyedSubtree(
                     key: const ValueKey('top-destination-title'),
                     child: AnimatedSwitcher(
@@ -1849,7 +2047,7 @@ class _AccountStatus extends StatelessWidget {
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
-                      connected ? Icons.person_rounded : Icons.dns_outlined,
+                      connected ? Icons.person_rounded : Icons.dns_rounded,
                       size: 12,
                       color: connected ? AppColors.success : Colors.white,
                     ),
@@ -2115,7 +2313,7 @@ class _HeroCopy extends StatelessWidget {
           runSpacing: 10,
           children: [
             _QuietFeature(icon: Icons.hd_rounded, label: '原码优先'),
-            _QuietFeature(icon: Icons.subtitles_outlined, label: '多音轨字幕'),
+            _QuietFeature(icon: Icons.subtitles_rounded, label: '多音轨字幕'),
             _QuietFeature(icon: Icons.sync_rounded, label: '进度同步'),
           ],
         ),
@@ -2650,4 +2848,709 @@ class _AppDestination {
   final String label;
   final IconData icon;
   final IconData selectedIcon;
+}
+
+class _RailSectionDivider extends StatelessWidget {
+  const _RailSectionDivider({
+    required this.extended,
+    required this.progress,
+    required this.label,
+  });
+
+  final bool extended;
+  final double progress;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 16,
+      child: Center(
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: (14.0 - (4.0 * progress)).clamp(8.0, 14.0),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Container(
+                  height: 1,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        Colors.transparent,
+                        Colors.white.withValues(alpha: 0.25),
+                        if (extended)
+                          Colors.white.withValues(alpha: 0.12)
+                        else
+                          Colors.transparent,
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              if (progress > 0.45) ...[
+                const SizedBox(width: 8),
+                _RailReveal(
+                  progress: _motionInterval(progress, 0.45, 0.85),
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.8,
+                      color: Colors.white.withValues(alpha: 0.45),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Container(
+                    height: 1,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          Colors.white.withValues(alpha: 0.12),
+                          Colors.transparent,
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CompactBottomNav extends StatelessWidget {
+  const _CompactBottomNav({
+    required this.selectedIndex,
+    required this.onDestinationSelected,
+    required this.onOpenMore,
+  });
+
+  final int selectedIndex;
+  final ValueChanged<int> onDestinationSelected;
+  final VoidCallback onOpenMore;
+
+  @override
+  Widget build(BuildContext context) {
+    // 4 primary destinations (0: 首页, 1: 媒体库, 2: 收藏, 4: 演员) + 5th tab: 更多 (3, 5, 6)
+    final int navBarIndex;
+    switch (selectedIndex) {
+      case 0:
+        navBarIndex = 0;
+        break;
+      case 1:
+        navBarIndex = 1;
+        break;
+      case 2:
+        navBarIndex = 2;
+        break;
+      case 4:
+        navBarIndex = 3;
+        break;
+      default:
+        navBarIndex = 4;
+        break;
+    }
+
+    final isMoreActive = navBarIndex == 4;
+    final moreLabel = isMoreActive
+        ? switch (selectedIndex) {
+            3 => '设置',
+            5 => '仪表盘',
+            6 => '下载',
+            _ => '更多',
+          }
+        : '更多';
+
+    final moreIcon = isMoreActive
+        ? switch (selectedIndex) {
+            3 => Icons.tune_rounded,
+            5 => Icons.analytics_rounded,
+            6 => Icons.downloading_rounded,
+            _ => Icons.widgets_rounded,
+          }
+        : Icons.widgets_rounded;
+
+    return VisionGlassCapsuleIsland(
+      margin: EdgeInsets.zero,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+      child: NavigationBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        selectedIndex: navBarIndex,
+        onDestinationSelected: (index) {
+          switch (index) {
+            case 0:
+              onDestinationSelected(0);
+              break;
+            case 1:
+              onDestinationSelected(1);
+              break;
+            case 2:
+              onDestinationSelected(2);
+              break;
+            case 3:
+              onDestinationSelected(4); // 演员
+              break;
+            case 4:
+              onOpenMore();
+              break;
+          }
+        },
+        destinations: [
+          const NavigationDestination(
+            icon: Icon(Icons.home_rounded),
+            selectedIcon: Icon(Icons.home_rounded),
+            label: '首页',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.video_library_rounded),
+            selectedIcon: Icon(Icons.video_library_rounded),
+            label: '媒体库',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.favorite_border_rounded),
+            selectedIcon: Icon(Icons.favorite_rounded),
+            label: '收藏',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.people_outline_rounded),
+            selectedIcon: Icon(Icons.people_rounded),
+            label: '演员',
+          ),
+          NavigationDestination(
+            icon: Icon(moreIcon),
+            selectedIcon: Icon(moreIcon),
+            label: moreLabel,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MoreDestinationsSheet extends StatelessWidget {
+  const _MoreDestinationsSheet({
+    required this.selectedIndex,
+    required this.onSelect,
+    required this.onShortcuts,
+  });
+
+  final int selectedIndex;
+  final ValueChanged<int> onSelect;
+  final VoidCallback onShortcuts;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = [
+      (
+        index: 5,
+        title: '播放仪表盘',
+        subtitle: '观影统计、时段偏好与播放分析',
+        icon: Icons.analytics_rounded,
+      ),
+      (
+        index: 6,
+        title: '下载管理',
+        subtitle: '离线媒体、缓存文件与下载任务',
+        icon: Icons.downloading_rounded,
+      ),
+      (
+        index: 3,
+        title: '设置与账户',
+        subtitle: '媒体服务器、解码模式与画质偏好',
+        icon: Icons.tune_rounded,
+      ),
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+      child: GlassSheet(
+        borderRadius: AppRadius.borderStage,
+        radius: AppRadius.stage,
+        blur: 28,
+        padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.3),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                const Icon(
+                  Icons.widgets_rounded,
+                  size: 20,
+                  color: Colors.white,
+                ),
+                const SizedBox(width: 8),
+                const Text(
+                  '功能与管理',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const Spacer(),
+                IconButton(
+                  icon: const Icon(Icons.close_rounded, size: 20),
+                  color: Colors.white60,
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            for (final item in items) ...[
+              _MoreSheetTile(
+                title: item.title,
+                subtitle: item.subtitle,
+                icon: item.icon,
+                selected: selectedIndex == item.index,
+                onTap: () => onSelect(item.index),
+              ),
+              const SizedBox(height: 8),
+            ],
+            const SizedBox(height: 4),
+            _MoreSheetTile(
+              title: '键盘快捷键速查',
+              subtitle: '查看全局桌面加速器与按键操作',
+              icon: Icons.keyboard_rounded,
+              selected: false,
+              onTap: onShortcuts,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MoreSheetTile extends StatelessWidget {
+  const _MoreSheetTile({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      borderRadius: AppRadius.borderCard,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: AppRadius.borderCard,
+        hoverColor: Colors.white.withValues(alpha: 0.08),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: selected
+                ? Colors.white.withValues(alpha: 0.16)
+                : Colors.white.withValues(alpha: 0.06),
+            borderRadius: AppRadius.borderCard,
+            border: Border.all(
+              color: selected
+                  ? Colors.white.withValues(alpha: 0.48)
+                  : Colors.white.withValues(alpha: 0.16),
+              width: 1.1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: selected
+                      ? Colors.white.withValues(alpha: 0.22)
+                      : Colors.white.withValues(alpha: 0.10),
+                  borderRadius: AppRadius.borderInput,
+                ),
+                child: Icon(
+                  icon,
+                  size: 20,
+                  color: selected ? Colors.white : Colors.white70,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight:
+                            selected ? FontWeight.w700 : FontWeight.w600,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: Colors.white.withValues(alpha: 0.60),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 20,
+                color: Colors.white.withValues(alpha: 0.40),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _KeyboardShortcutsDialog extends StatelessWidget {
+  const _KeyboardShortcutsDialog();
+
+  @override
+  Widget build(BuildContext context) {
+    final sections = [
+      (
+        title: '页面与导航',
+        icon: Icons.explore_rounded,
+        shortcuts: [
+          ('Ctrl + 1', '前往「首页」'),
+          ('Ctrl + 2', '前往「媒体库」'),
+          ('Ctrl + 3', '前往「我的收藏」'),
+          ('Ctrl + 4', '前往「设置与账户」'),
+          ('Ctrl + 5', '前往「演员与人物」'),
+          ('Ctrl + 6', '前往「播放仪表盘」'),
+          ('Ctrl + 7', '前往「下载管理」'),
+        ],
+      ),
+      (
+        title: '视图与界面',
+        icon: Icons.desktop_windows_rounded,
+        shortcuts: [
+          ('Ctrl + B', '展开 / 收起侧边栏'),
+          ('Ctrl + K', '聚焦全局搜索栏'),
+          ('?  /  F1', '打开快捷键速查中心'),
+          ('Esc', '关闭浮层 / 返回上一层'),
+          ('鼠标侧键', '全局快速后退'),
+          ('双击顶栏', '当前列表快速置顶'),
+        ],
+      ),
+      (
+        title: '播放器快捷控制',
+        icon: Icons.play_circle_outline_rounded,
+        shortcuts: [
+          ('空格 (Space)', '播放 / 暂停'),
+          ('←  /  →', '快退 10 秒 / 快进 10 秒'),
+          ('↑  /  ↓', '增加音量 / 减少音量'),
+          ('F', '切换全屏模式'),
+          ('长按 →', '触发 3 倍速高速快进'),
+          ('M', '快速静音 / 取消静音'),
+        ],
+      ),
+    ];
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 820, maxHeight: 680),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: GlassSheet(
+            borderRadius: AppRadius.borderStage,
+            radius: AppRadius.stage,
+            blur: 28,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(26, 22, 26, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.15),
+                          borderRadius: AppRadius.borderInput,
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.30),
+                            width: 1.0,
+                          ),
+                        ),
+                        child: const Icon(
+                            Icons.keyboard_rounded,
+                            size: 20,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        const Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'PEeK 键盘操作与快捷键速查',
+                              style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
+                              ),
+                            ),
+                            SizedBox(height: 2),
+                            Text(
+                              '支持全局按键直达与快速流体控制',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.white60,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const Spacer(),
+                        IconButton(
+                          tooltip: '关闭（Esc）',
+                          icon: const Icon(Icons.close_rounded),
+                          color: Colors.white70,
+                          onPressed: () => Navigator.of(context).pop(),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    Flexible(
+                      child: PeekSmoothScroll(
+                        child: SingleChildScrollView(
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              final singleCol = constraints.maxWidth < 620;
+                              return Wrap(
+                                spacing: 18,
+                                runSpacing: 18,
+                                children: [
+                                  for (final section in sections)
+                                    SizedBox(
+                                      width: singleCol
+                                          ? constraints.maxWidth
+                                          : (constraints.maxWidth - 18) / 2,
+                                      child: Container(
+                                        padding: const EdgeInsets.all(14),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white
+                                              .withValues(alpha: 0.05),
+                                          borderRadius: AppRadius.borderCard,
+                                          border: Border.all(
+                                            color: Colors.white
+                                                .withValues(alpha: 0.14),
+                                            width: 1.0,
+                                          ),
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              children: [
+                                                Icon(
+                                                  section.icon,
+                                                  size: 16,
+                                                  color: const Color(
+                                                    0xFF60A5FA,
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 8),
+                                                Text(
+                                                  section.title,
+                                                  style: const TextStyle(
+                                                    fontSize: 13,
+                                                    fontWeight:
+                                                        FontWeight.w700,
+                                                    color: Colors.white,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 10),
+                                            for (final item
+                                                in section.shortcuts) ...[
+                                              Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  vertical: 4.5,
+                                                ),
+                                                child: Row(
+                                                  children: [
+                                                    _KeycapBadge(item.$1),
+                                                    const SizedBox(width: 10),
+                                                    Expanded(
+                                                      child: Text(
+                                                        item.$2,
+                                                        style: const TextStyle(
+                                                          fontSize: 12.5,
+                                                          color:
+                                                              Colors.white70,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+  }
+}
+
+typedef _KeycapBadge = PeekKeycapBadge;
+
+class _OfflineStatusBanner extends StatelessWidget {
+  const _OfflineStatusBanner({
+    required this.serverName,
+    required this.isReconnecting,
+    required this.onRetry,
+    required this.onDismiss,
+  });
+
+  final String serverName;
+  final bool isReconnecting;
+  final VoidCallback onRetry;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const ValueKey('server-offline-banner'),
+      margin: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF59E0B).withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: const Color(0xFFF59E0B).withValues(alpha: 0.38),
+          width: 1.0,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFFF59E0B).withValues(alpha: 0.12),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF59E0B).withValues(alpha: 0.22),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.wifi_off_rounded,
+              size: 15,
+              color: Color(0xFFFBBF24),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              '与媒体服务器「$serverName」连接中断，当前展示离线缓存内容',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: Colors.white,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          if (isReconnecting)
+            const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: Color(0xFFFBBF24),
+              ),
+            )
+          else
+            TextButton.icon(
+              key: const ValueKey('server-offline-retry-btn'),
+              style: TextButton.styleFrom(
+                foregroundColor: const Color(0xFFFBBF24),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh_rounded, size: 14),
+              label: const Text('立即重试', style: TextStyle(fontSize: 12)),
+            ),
+          const SizedBox(width: 6),
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: onDismiss,
+              child: const Padding(
+                padding: EdgeInsets.all(4),
+                child: Icon(
+                  Icons.close_rounded,
+                  size: 16,
+                  color: Colors.white60,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

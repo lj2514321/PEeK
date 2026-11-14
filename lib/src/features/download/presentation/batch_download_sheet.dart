@@ -135,12 +135,14 @@ class _BatchDownloadSheetState extends State<BatchDownloadSheet> {
     final isSeries = widget.episodes.isNotEmpty;
     final totalBytes = _calculateSelectedSize();
 
-    return Container(
-      width: 580,
-      constraints: const BoxConstraints(maxHeight: 640),
+    return GlassSheet(
+      borderRadius: AppRadius.borderStage,
+      radius: AppRadius.stage,
+      blur: 24.0,
       padding: const EdgeInsets.all(24),
-      decoration: AppGlass.decoration(radius: 24, elevated: true),
-      child: Column(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 580, maxHeight: 640),
+        child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -321,18 +323,7 @@ class _BatchDownloadSheetState extends State<BatchDownloadSheet> {
                 ],
               ),
               const Spacer(),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.spotlight,
-                  foregroundColor: AppColors.onSpotlight,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 14,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
+              FilledButton(
                 onPressed: _selectedIds.isEmpty || _enqueuing
                     ? null
                     : _startDownload,
@@ -342,20 +333,15 @@ class _BatchDownloadSheetState extends State<BatchDownloadSheet> {
                         height: 18,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: Colors.black,
+                          color: AppColors.onSpotlight,
                         ),
                       )
-                    : Text(
-                        '加入下载队列 (${_selectedIds.length})',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
-                        ),
-                      ),
+                    : Text('加入下载队列 (${_selectedIds.length})'),
               ),
             ],
           ),
         ],
+      ),
       ),
     );
   }

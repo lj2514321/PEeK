@@ -180,4 +180,151 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'displays floating batch action island when redundant items are preselected',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final memoryStore = MemoryDuplicateIgnoredStore();
+
+      const item1 = MediaItem(
+        id: 'dup-1',
+        name: '星际穿越 1080p',
+        kind: MediaItemKind.movie,
+        productionYear: 2014,
+        providerIds: {'Tmdb': '157336'},
+        width: 1920,
+        height: 1080,
+        fileSize: 4 * 1024 * 1024 * 1024,
+      );
+
+      const item2 = MediaItem(
+        id: 'dup-2',
+        name: '星际穿越 4K Remux',
+        kind: MediaItemKind.movie,
+        productionYear: 2014,
+        providerIds: {'Tmdb': '157336'},
+        width: 3840,
+        height: 2160,
+        fileSize: 50 * 1024 * 1024 * 1024,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            duplicateIgnoredStoreProvider.overrideWithValue(memoryStore),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.dark(),
+            home: const MediaDedupePage(
+              account: null,
+              initialItems: [item1, item2],
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      // Upon initial scan, lower quality duplicate is intelligently preselected
+      expect(
+        find.byKey(const ValueKey('dedupe-floating-batch-delete-btn')),
+        findsOneWidget,
+      );
+      expect(find.text('取消全选'), findsWidgets);
+
+      // Tap "取消全选" in the floating bar
+      await tester.tap(find.text('取消全选').first);
+      await tester.pumpAndSettle();
+
+      // Floating action bar should now disappear
+      expect(
+        find.byKey(const ValueKey('dedupe-floating-batch-delete-btn')),
+        findsNothing,
+      );
+
+      // Tap "一键预选冗余" to reselect
+      final preselectBtn = find.byKey(
+        const ValueKey('dedupe-smart-preselect-btn'),
+      );
+      expect(preselectBtn, findsOneWidget);
+      await tester.tap(preselectBtn);
+      await tester.pumpAndSettle();
+
+      // Floating action bar should reappear
+      expect(
+        find.byKey(const ValueKey('dedupe-floating-batch-delete-btn')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'filters groups with segmented control tabs and adapts layout on 1440p',
+    (tester) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final memoryStore = MemoryDuplicateIgnoredStore();
+
+      const movieItem1 = MediaItem(
+        id: 'm-1',
+        name: '盗梦空间 1080p',
+        kind: MediaItemKind.movie,
+        productionYear: 2010,
+        providerIds: {'Tmdb': '27205'},
+        width: 1920,
+        height: 1080,
+      );
+      const movieItem2 = MediaItem(
+        id: 'm-2',
+        name: '盗梦空间 4K',
+        kind: MediaItemKind.movie,
+        productionYear: 2010,
+        providerIds: {'Tmdb': '27205'},
+        width: 3840,
+        height: 2160,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            duplicateIgnoredStoreProvider.overrideWithValue(memoryStore),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.dark(),
+            home: const MediaDedupePage(
+              account: null,
+              initialItems: [movieItem1, movieItem2],
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      // Movie group should be visible under "全部类型"
+      expect(find.text('盗梦空间 1080p'), findsWidgets);
+
+      // Tap "剧集/单集" filter tab
+      await tester.tap(find.text('剧集/单集'));
+      await tester.pumpAndSettle();
+
+      // Should show empty state for series
+      expect(find.text('太棒了！媒体库未发现任何冗余重复内容'), findsOneWidget);
+
+      // Tap "电影" filter tab
+      await tester.tap(find.text('电影'));
+      await tester.pumpAndSettle();
+
+      // Movie group should reappear
+      expect(find.text('盗梦空间 1080p'), findsWidgets);
+    },
+  );
 }

@@ -338,7 +338,7 @@ class GlobalPlaybackCoordinator extends Notifier<GlobalPlaybackState> {
         EmbyPlayerApp.rootNavigatorKey.currentState;
 
     navigator?.push<void>(
-      Peek3DPageRoute(
+      TheatricalIrisPageRoute(
         builder: (context) => PlaybackPage(
           account: account,
           item: item,

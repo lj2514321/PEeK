@@ -2,14 +2,13 @@ import 'dart:async';
 import 'dart:ui';
 
 import 'package:embyplayer/src/app/app_routes.dart';
-import 'package:embyplayer/src/app/peek_detail_prewarm.dart';
 import 'package:embyplayer/src/app/glass.dart';
 import 'package:embyplayer/src/app/theme.dart';
 import 'package:embyplayer/src/core/network/network_providers.dart';
-import 'package:embyplayer/src/core/presentation/peek_3d_card.dart';
 import 'package:embyplayer/src/core/presentation/peek_context_menu.dart';
 import 'package:embyplayer/src/core/presentation/peek_horizontal_rail.dart';
 import 'package:embyplayer/src/core/presentation/peek_media_image.dart';
+import 'package:embyplayer/src/core/presentation/peek_media_poster_card.dart';
 import 'package:embyplayer/src/core/presentation/peek_motion.dart';
 import 'package:embyplayer/src/core/presentation/peek_smooth_scroll.dart';
 import 'package:embyplayer/src/features/home/domain/home_feed.dart';
@@ -645,8 +644,10 @@ class _VisionSpatialAmbientBackdrop extends StatelessWidget {
       child: AnimatedSwitcher(
         duration: AppMotion.responsive(
           context,
-          const Duration(milliseconds: 650),
+          const Duration(milliseconds: 420),
         ),
+        switchInCurve: const Cubic(0.16, 1.0, 0.3, 1.0),
+        switchOutCurve: Curves.easeInCubic,
         child: RepaintBoundary(
           key: ValueKey('ambient-${item?.id ?? 'none'}-$paletteSeed'),
           child: Stack(
@@ -677,6 +678,7 @@ class _VisionSpatialAmbientBackdrop extends StatelessWidget {
                         uri: uri,
                         headers: item?.imageHeaders ?? const {},
                         kind: PeekMediaImageKind.backdrop,
+                        memCacheWidth: 256,
                         fit: BoxFit.cover,
                       ),
                     ),
@@ -1321,7 +1323,7 @@ class _EdgeNavButtonState extends State<_EdgeNavButton> {
                   shape: BoxShape.circle,
                   color: _buttonHovered
                       ? Colors.white.withValues(alpha: 0.32)
-                      : const Color(0x66080B12),
+                      : AppColors.vignette.withValues(alpha: 0.40),
                   border: Border.all(
                     color: _buttonHovered
                         ? Colors.white.withValues(alpha: 0.65)
@@ -1379,8 +1381,8 @@ class _HeroIndexDock extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
-          color: const Color(0x75080B12),
-          borderRadius: BorderRadius.circular(16),
+          color: AppColors.vignette.withValues(alpha: 0.46),
+          borderRadius: AppRadius.borderCard,
           border: Border.all(
             color: Colors.white.withValues(alpha: 0.16),
             width: 0.8,
@@ -1527,12 +1529,12 @@ class _EditorialMetadataRow extends StatelessWidget {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.star_rounded, size: 15, color: Color(0xFFFBBF24)),
+            const Icon(Icons.star_rounded, size: 15, color: AppColors.spotlightLight),
             const SizedBox(width: 3),
             Text(
               item.communityRating!.toStringAsFixed(1),
               style: const TextStyle(
-                color: Color(0xFFFBBF24),
+                color: AppColors.spotlightLight,
                 fontSize: 12.5,
                 fontWeight: FontWeight.w700,
                 shadows: [Shadow(color: Colors.black87, blurRadius: 8)],
@@ -1684,9 +1686,9 @@ class _HomeHero extends ConsumerWidget {
                     begin: Alignment.centerLeft,
                     end: Alignment.centerRight,
                     colors: [
-                      const Color(0xF5080B12),
-                      const Color(0xD8080B12),
-                      const Color(0x75080B12),
+                      AppColors.vignette.withValues(alpha: 0.96),
+                      AppColors.vignette.withValues(alpha: 0.85),
+                      AppColors.vignette.withValues(alpha: 0.46),
                       Colors.transparent,
                     ],
                     stops: const [0.0, 0.38, 0.65, 1.0],
@@ -1701,7 +1703,10 @@ class _HomeHero extends ConsumerWidget {
                   gradient: LinearGradient(
                     begin: Alignment.bottomCenter,
                     end: Alignment.center,
-                    colors: [const Color(0xD0080B12), Colors.transparent],
+                    colors: [
+                      AppColors.vignette.withValues(alpha: 0.82),
+                      Colors.transparent,
+                    ],
                   ),
                 ),
               ),
@@ -1717,7 +1722,10 @@ class _HomeHero extends ConsumerWidget {
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [const Color(0x75080B12), Colors.transparent],
+                    colors: [
+                      AppColors.vignette.withValues(alpha: 0.46),
+                      Colors.transparent,
+                    ],
                   ),
                 ),
               ),
@@ -1742,7 +1750,7 @@ class _HomeHero extends ConsumerWidget {
                       const Icon(
                         Icons.auto_awesome_rounded,
                         size: 13,
-                        color: Color(0xFFFBBF24),
+                        color: AppColors.spotlightLight,
                       ),
                       const SizedBox(width: 6),
                       Text(
@@ -1752,7 +1760,7 @@ class _HomeHero extends ConsumerWidget {
                             ? '空间续播'
                             : '精选放映',
                         style: const TextStyle(
-                          color: Color(0xFFFBBF24),
+                          color: AppColors.spotlightLight,
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
                           letterSpacing: 0.8,
@@ -2101,104 +2109,23 @@ class _HomeMediaCard extends ConsumerWidget {
             0.0,
             1.0,
           );
-    return MouseRegion(
-      onEnter: (_) => onHover(),
-      child: PeekContextMenuRegion(
-        items: (context) => [
-          PeekContextMenuItem(
-            id: 'open',
-            label: '查看详情',
-            icon: Icons.info_outline_rounded,
-            onTap: onOpen,
-          ),
-        ],
-        child: Semantics(
-          button: true,
-          label: '${item.name}，${_kindLabel(item.kind)}',
-          child: Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Colors.white.withValues(alpha: 0.16),
-                  Colors.white.withValues(alpha: 0.06),
-                ],
-              ),
-              borderRadius: AppRadius.borderRadius,
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.26),
-                width: 1.1,
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Peek3DCard(
-                    onTap: onOpen,
-                    onHoverIntent: () =>
-                        PeekDetailPrewarm.schedule(context, item: item),
-                    borderRadius: AppRadius.value,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        _CardArtwork(item: item, portrait: portrait),
-                        if (item.played)
-                          const Positioned(
-                            top: 9,
-                            right: 9,
-                            child: Icon(
-                              Icons.check_circle_rounded,
-                              color: AppColors.success,
-                              size: 20,
-                            ),
-                          ),
-                        if (progress > 0)
-                          Align(
-                            alignment: Alignment.bottomCenter,
-                            child: LinearProgressIndicator(
-                              value: progress,
-                              minHeight: 4,
-                              color: Colors.white,
-                              backgroundColor: Colors.white.withValues(
-                                alpha: 0.24,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Text(
-                    item.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Text(
-                    _itemMetadata(item),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white70, fontSize: 12),
-                  ),
-                ),
-              ],
-            ),
-          ),
+    return PeekMediaPosterCard(
+      item: item,
+      semanticLabel: '${item.name}，${_kindLabel(item.kind)}',
+      subtitle: _itemMetadata(item),
+      progress: progress,
+      onTap: onOpen,
+      onHover: onHover,
+      topRightOverlay: item.played ? const PeekPlayedBadge() : null,
+      artwork: _CardArtwork(item: item, portrait: portrait),
+      contextMenuItems: (context) => [
+        PeekContextMenuItem(
+          id: 'open',
+          label: '查看详情',
+          icon: Icons.info_outline_rounded,
+          onTap: onOpen,
         ),
-      ),
+      ],
     );
   }
 }
@@ -2248,8 +2175,8 @@ class _HomeEmptyHero extends StatelessWidget {
           children: [
             Icon(
               error == null
-                  ? Icons.video_library_outlined
-                  : Icons.cloud_off_outlined,
+                  ? Icons.video_library_rounded
+                  : Icons.cloud_off_rounded,
               size: 42,
               color: Colors.white70,
             ),

@@ -4,6 +4,7 @@ import 'package:embyplayer/src/core/network/network_providers.dart';
 import 'package:embyplayer/src/core/presentation/peek_3d_card.dart';
 import 'package:embyplayer/src/core/presentation/peek_media_image.dart';
 import 'package:embyplayer/src/core/presentation/peek_motion.dart';
+import 'package:embyplayer/src/core/presentation/peek_page_header.dart';
 import 'package:embyplayer/src/core/presentation/peek_smooth_scroll.dart';
 import 'package:embyplayer/src/app/app_routes.dart';
 import 'package:embyplayer/src/features/people/presentation/actor_favorites_provider.dart';
@@ -290,41 +291,12 @@ class ActorsPageState extends ConsumerState<ActorsPage> {
           controller: _scrollController,
           slivers: [
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(24, 20, 24, 6),
-              sliver: SliverToBoxAdapter(
-                child: Row(
-                  children: [
-                    Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: AppColors.spotlight.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: const Icon(
-                        Icons.people_alt_rounded,
-                        color: AppColors.spotlight,
-                        size: 24,
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'CAST & CREW',
-                            style: Theme.of(context).textTheme.labelSmall,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '演员列表',
-                            style: Theme.of(context).textTheme.headlineSmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+              padding: PeekPageSpacing.headerPadding(context, bottom: 8),
+              sliver: const SliverToBoxAdapter(
+                child: PeekPageHeader(
+                  eyebrow: 'CAST & CREW',
+                  title: '演员列表',
+                  leadingIcon: Icons.people_alt_rounded,
                 ),
               ),
             ),

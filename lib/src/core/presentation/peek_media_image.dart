@@ -192,7 +192,7 @@ class PeekMediaImage extends StatelessWidget {
 
   Widget _placeholder({required bool loading, required bool failed}) {
     final icon = failed
-        ? Icons.broken_image_outlined
+        ? Icons.broken_image_rounded
         : placeholderIcon ?? _iconFor(kind);
     final iconOpacity = loading ? 0.42 : 0.72;
 
@@ -220,9 +220,9 @@ class PeekMediaImage extends StatelessWidget {
 
 IconData _iconFor(PeekMediaImageKind kind) {
   return switch (kind) {
-    PeekMediaImageKind.poster => Icons.movie_outlined,
-    PeekMediaImageKind.backdrop => Icons.local_movies_outlined,
-    PeekMediaImageKind.episode => Icons.live_tv_outlined,
+    PeekMediaImageKind.poster => Icons.movie_rounded,
+    PeekMediaImageKind.backdrop => Icons.local_movies_rounded,
+    PeekMediaImageKind.episode => Icons.live_tv_rounded,
     PeekMediaImageKind.person => Icons.person_rounded,
     PeekMediaImageKind.library => Icons.video_library_rounded,
   };

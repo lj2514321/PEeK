@@ -126,7 +126,7 @@ class PlaybackDiagnosticsPanel extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Icon(
-                                  Icons.privacy_tip_outlined,
+                                  Icons.privacy_tip_rounded,
                                   size: 17,
                                   color: AppColors.textTertiary,
                                 ),

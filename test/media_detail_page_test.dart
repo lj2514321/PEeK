@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
+import 'package:embyplayer/src/app/glass.dart';
 import 'package:embyplayer/src/app/theme.dart';
 import 'package:embyplayer/src/core/network/network_providers.dart';
+import 'package:embyplayer/src/core/presentation/peek_motion.dart';
 import 'package:embyplayer/src/features/details/presentation/detail_hero_layout.dart';
 import 'package:embyplayer/src/features/details/presentation/media_detail_page.dart';
 import 'package:embyplayer/src/features/servers/data/media_library_service.dart';
@@ -281,6 +285,132 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('银翼杀手 2049'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'uses unified stage backdrop without nested AmbientBackdrop or tight seam',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final service = _FakeDetailService();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [mediaLibraryProvider.overrideWithValue(service)],
+          child: MaterialApp(
+            theme: AppTheme.dark(),
+            home: MediaDetailPage(account: account, initialItem: item),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Option A removes the competing nested AmbientBackdrop.
+      expect(find.byType(AmbientBackdrop), findsNothing);
+
+      // The below-hero Bento section maintains >= 24px breathing space from
+      // the hero sliver edge and renders dark smoked glass tint.
+      final belowHeroPadding = tester.widget<Padding>(
+        find
+            .ancestor(
+              of: find.text('剧情简介'),
+              matching: find.byWidgetPredicate(
+                (w) =>
+                    w is Padding &&
+                    w.padding == const EdgeInsets.fromLTRB(24, 24, 24, 64),
+              ),
+            )
+            .first,
+      );
+      expect(belowHeroPadding.padding, const EdgeInsets.fromLTRB(24, 24, 24, 64));
+
+      // Scrolling down smoothly shifts the unified stage backdrop upward.
+      final stagePositionedFinder = find.descendant(
+        of: find.byType(IgnorePointer),
+        matching: find.byWidgetPredicate(
+          (w) => w is Positioned && w.height != null && w.height! >= 820.0,
+        ),
+      );
+      expect(stagePositionedFinder, findsOneWidget);
+      expect(tester.widget<Positioned>(stagePositionedFinder).top, 0.0);
+
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -240));
+      await tester.pump();
+      expect(
+        tester.widget<Positioned>(stagePositionedFinder).top,
+        lessThan(0.0),
+      );
+    },
+  );
+
+  testWidgets(
+    'preserves anchor-morph shrink-back return animation after scrolling MediaDetailPage',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final service = _FakeDetailService();
+      const origin = Rect.fromLTWH(860, 420, 160, 240);
+      final navigatorKey = GlobalKey<NavigatorState>();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [mediaLibraryProvider.overrideWithValue(service)],
+          child: MaterialApp(
+            theme: AppTheme.dark(),
+            navigatorKey: navigatorKey,
+            home: const Scaffold(body: SizedBox.expand()),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      unawaited(
+        navigatorKey.currentState!.push(
+          PeekSpatialPageRoute<void>(
+            forceTransitionInTest: true,
+            originRect: origin,
+            destination: (size) => DetailHeroLayout.of(size).posterRect,
+            sharedPoster: const ColoredBox(color: Color(0xFF3366AA)),
+            transitionDuration: const Duration(milliseconds: 440),
+            reverseTransitionDuration: const Duration(milliseconds: 340),
+            builder: (_) => MediaDetailPage(account: account, initialItem: item),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Scroll far past the hero poster (680px > poster bottom 616px).
+      final scrollView = find.byType(CustomScrollView);
+      final scrollable = tester.widget<CustomScrollView>(scrollView).controller!;
+      scrollable.jumpTo(680);
+      await tester.pump();
+      expect(scrollable.offset, greaterThanOrEqualTo(600));
+
+      // Pop back and advance mid-way into the 340ms reverse animation.
+      navigatorKey.currentState!.pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 170));
+
+      expect(find.byKey(const ValueKey('anchor-border')), findsOneWidget);
+      expect(find.byKey(const ValueKey('anchor-shadow')), findsOneWidget);
+      expect(find.byKey(const Key('scrolled-cover-box')), findsOneWidget);
+
+      final clipFinder = find.ancestor(
+        of: find.byKey(const Key('scrolled-cover-box')),
+        matching: find.byType(ClipRRect),
+      );
+      final clipWidget = tester.widget<ClipRRect>(clipFinder.first);
+      final clipBox = tester.renderObject<RenderBox>(clipFinder.first);
+      final clipRect = clipWidget.clipper!.getClip(clipBox.size);
+      expect(clipRect.width, lessThan(1280));
+      expect(clipRect.width, greaterThan(origin.width));
+
+      await tester.pumpAndSettle();
     },
   );
 }

@@ -487,11 +487,11 @@ class _MediaDedupePageState extends ConsumerState<MediaDedupePage> {
         ? '${(totalSavingsBytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB'
         : '${(totalSavingsBytes / (1024 * 1024)).toStringAsFixed(0)} MB';
 
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: AmbientBackdrop(
-        child: SafeArea(
-          child: Column(
+    final hasGlobalBackdrop = AmbientBackdropScope.hasAncestor(context);
+    final bodyContent = SafeArea(
+      child: Stack(
+        children: [
+          Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _buildHeader(context),
@@ -502,7 +502,9 @@ class _MediaDedupePageState extends ConsumerState<MediaDedupePage> {
                     ? Center(
                         child: Container(
                           padding: const EdgeInsets.all(32),
-                          decoration: AppGlass.decoration(radius: 20),
+                          decoration: AppGlass.decoration(
+                            radius: AppRadius.stage,
+                          ),
                           constraints: const BoxConstraints(maxWidth: 440),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
@@ -521,9 +523,10 @@ class _MediaDedupePageState extends ConsumerState<MediaDedupePage> {
                               if (_totalItemCount > 0) ...[
                                 const SizedBox(height: 14),
                                 ClipRRect(
-                                  borderRadius: BorderRadius.circular(4),
+                                  borderRadius: BorderRadius.circular(2),
                                   child: LinearProgressIndicator(
-                                    value: (_scannedItemCount / _totalItemCount)
+                                    value: (_scannedItemCount /
+                                            _totalItemCount)
                                         .clamp(0.0, 1.0),
                                     minHeight: 6,
                                   ),
@@ -547,7 +550,12 @@ class _MediaDedupePageState extends ConsumerState<MediaDedupePage> {
                     : ListView.separated(
                         key: const ValueKey('dedupe-groups-list'),
                         controller: _scrollController,
-                        padding: const EdgeInsets.fromLTRB(28, 12, 28, 48),
+                        padding: EdgeInsets.fromLTRB(
+                          28,
+                          12,
+                          28,
+                          _totalSelectedDeleteCount > 0 ? 96 : 48,
+                        ),
                         itemCount: filteredGroups.length,
                         separatorBuilder: (context, _) =>
                             const SizedBox(height: 24),
@@ -559,24 +567,55 @@ class _MediaDedupePageState extends ConsumerState<MediaDedupePage> {
               ),
             ],
           ),
-        ),
+          _buildFloatingActionBar(),
+        ],
       ),
+    );
+
+    return Scaffold(
+      backgroundColor: hasGlobalBackdrop
+          ? Colors.transparent
+          : AppColors.canvas,
+      body: hasGlobalBackdrop
+          ? bodyContent
+          : AmbientBackdrop(child: bodyContent),
     );
   }
 
   Widget _buildHeader(BuildContext context) {
     final rightPadding = defaultTargetPlatform == TargetPlatform.windows
-        ? AppChrome.windowControlsWidth + 16.0
+        ? AppChrome.windowControlsWidth + 18.0
         : 28.0;
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(28, 20, rightPadding, 12),
+      padding: EdgeInsets.fromLTRB(28, 16, rightPadding, 12),
       child: Row(
         children: [
-          IconButton(
-            tooltip: '返回媒体库',
-            onPressed: () => Navigator.of(context).pop(),
-            icon: const Icon(Icons.arrow_back_rounded),
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: AppRadius.borderCapsule,
+              hoverColor: Colors.white.withValues(alpha: 0.12),
+              onTap: () => Navigator.of(context).pop(),
+              child: Container(
+                width: 38,
+                height: 38,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.08),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.18),
+                    width: 1.0,
+                  ),
+                ),
+                child: const Icon(
+                  Icons.arrow_back_rounded,
+                  size: 20,
+                  color: Colors.white,
+                ),
+              ),
+            ),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -584,6 +623,48 @@ class _MediaDedupePageState extends ConsumerState<MediaDedupePage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.spotlight.withValues(alpha: 0.14),
+                        borderRadius: AppRadius.borderButton,
+                        border: Border.all(
+                          color: AppColors.spotlight.withValues(alpha: 0.32),
+                          width: 1.0,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.auto_fix_high_rounded,
+                            size: 11,
+                            color: AppColors.spotlight,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            widget.libraryName != null
+                                ? '媒体库 · ${widget.libraryName}'
+                                : '智能存储优化',
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.4,
+                              color: AppColors.spotlight,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 3),
                 Text(
                   widget.libraryName != null
                       ? '媒体库查重与智能去重 · ${widget.libraryName}'
@@ -592,11 +673,12 @@ class _MediaDedupePageState extends ConsumerState<MediaDedupePage> {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 22,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.3,
                     color: AppColors.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 2),
                 const Text(
                   '基于 TMDb 元数据、封面海报、同名演职员、片长及识别码，多维聚类识别冗余文件',
                   maxLines: 1,
@@ -609,8 +691,23 @@ class _MediaDedupePageState extends ConsumerState<MediaDedupePage> {
           const SizedBox(width: 16),
           FilledButton.icon(
             onPressed: _scanning ? null : _initAndScan,
-            icon: const Icon(Icons.refresh_rounded, size: 18),
+            icon: _scanning
+                ? const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(Icons.refresh_rounded, size: 16),
             label: const Text('重新扫描'),
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.white.withValues(alpha: 0.12),
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              shape: AppRadius.shapeButton,
+            ),
           ),
         ],
       ),
@@ -620,11 +717,11 @@ class _MediaDedupePageState extends ConsumerState<MediaDedupePage> {
   Widget _buildMetricBar(int groupCount, String formattedSavings) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isCompact = constraints.maxWidth < 860;
+        final isCompact = constraints.maxWidth < 960;
         final card1 = _buildMetricCard(
           title: '已扫描条目',
           value: '$_scannedItemCount 项',
-          icon: Icons.movie_filter_outlined,
+          icon: Icons.movie_filter_rounded,
           color: AppColors.indigo,
         );
         final card2 = _buildMetricCard(
@@ -632,6 +729,7 @@ class _MediaDedupePageState extends ConsumerState<MediaDedupePage> {
           value: '$groupCount 组',
           icon: Icons.difference_rounded,
           color: AppColors.spotlight,
+          isHighlighted: groupCount > 0,
         );
         final card3 = _buildMetricCard(
           title: '预估可释放空间',
@@ -647,6 +745,7 @@ class _MediaDedupePageState extends ConsumerState<MediaDedupePage> {
           color: _totalSelectedDeleteCount > 0
               ? AppColors.error
               : AppColors.textTertiary,
+          isHighlighted: _totalSelectedDeleteCount > 0,
         );
 
         if (isCompact) {
@@ -661,7 +760,7 @@ class _MediaDedupePageState extends ConsumerState<MediaDedupePage> {
                     Expanded(child: card2),
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 Row(
                   children: [
                     Expanded(child: card3),
@@ -697,21 +796,46 @@ class _MediaDedupePageState extends ConsumerState<MediaDedupePage> {
     required String value,
     required IconData icon,
     required Color color,
+    bool isHighlighted = false,
   }) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: AppGlass.decoration(radius: 16, elevated: true),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: isHighlighted ? 0.12 : 0.08),
+        borderRadius: AppRadius.borderCard,
+        border: Border.all(
+          color: color.withValues(alpha: isHighlighted ? 0.48 : 0.22),
+          width: 1.1,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.24),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
+          ),
+          if (isHighlighted)
+            BoxShadow(
+              color: color.withValues(alpha: 0.18),
+              blurRadius: 20,
+              spreadRadius: 1,
+            ),
+        ],
+      ),
       child: Row(
         children: [
           Container(
-            padding: const EdgeInsets.all(8),
+            padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(10),
+              color: color.withValues(alpha: 0.18),
+              borderRadius: AppRadius.borderInput,
+              border: Border.all(
+                color: color.withValues(alpha: 0.35),
+                width: 1.0,
+              ),
             ),
-            child: Icon(icon, color: color, size: 18),
+            child: Icon(icon, color: color, size: 20),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -722,18 +846,22 @@ class _MediaDedupePageState extends ConsumerState<MediaDedupePage> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 11,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.2,
                     color: AppColors.textTertiary,
                   ),
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: 3),
                 Text(
                   value,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
+                    fontFamily: 'Cascadia Mono',
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.2,
                     color: AppColors.textPrimary,
                   ),
                 ),
@@ -748,28 +876,43 @@ class _MediaDedupePageState extends ConsumerState<MediaDedupePage> {
   Widget _buildToolbar(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isNarrow = constraints.maxWidth < 780;
+        final isNarrow = constraints.maxWidth < 860;
 
-        final filterChips = Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _filterChip('all', '全部类型'),
-            const SizedBox(width: 8),
-            _filterChip('movie', '电影'),
-            const SizedBox(width: 8),
-            _filterChip('series', '剧集/单集'),
-            const SizedBox(width: 8),
-            _filterChip('local', '本地文件'),
-          ],
+        final filterSegment = Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.06),
+            borderRadius: AppRadius.borderInput,
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.12),
+              width: 1.0,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _filterChip('all', '全部类型', Icons.apps_rounded),
+              const SizedBox(width: 4),
+              _filterChip('movie', '电影', Icons.movie_rounded),
+              const SizedBox(width: 4),
+              _filterChip('series', '剧集/单集', Icons.tv_rounded),
+              const SizedBox(width: 4),
+              _filterChip('local', '本地文件', Icons.folder_open_rounded),
+            ],
+          ),
         );
 
         final actionButtons = Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (_totalSelectedDeleteCount > 0) ...[
-              TextButton(
+              TextButton.icon(
                 onPressed: _clearAllDeleteSelection,
-                child: const Text('取消全选'),
+                icon: const Icon(Icons.close_rounded, size: 14),
+                label: Text('取消全选 ($_totalSelectedDeleteCount)'),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.textSecondary,
+                ),
               ),
               const SizedBox(width: 8),
             ],
@@ -780,6 +923,17 @@ class _MediaDedupePageState extends ConsumerState<MediaDedupePage> {
                   : _selectAllRecommendedDelete,
               icon: const Icon(Icons.auto_awesome_rounded, size: 16),
               label: const Text('一键预选冗余'),
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                side: BorderSide(
+                  color: Colors.white.withValues(alpha: 0.24),
+                  width: 1.0,
+                ),
+                shape: AppRadius.shapeButton,
+              ),
             ),
             const SizedBox(width: 10),
             FilledButton.icon(
@@ -787,6 +941,11 @@ class _MediaDedupePageState extends ConsumerState<MediaDedupePage> {
               style: FilledButton.styleFrom(
                 backgroundColor: AppColors.error,
                 foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
+                shape: AppRadius.shapeButton,
               ),
               onPressed: _scanning || _totalSelectedDeleteCount == 0
                   ? null
@@ -799,13 +958,13 @@ class _MediaDedupePageState extends ConsumerState<MediaDedupePage> {
 
         if (isNarrow) {
           return Padding(
-            padding: const EdgeInsets.fromLTRB(28, 0, 28, 12),
+            padding: const EdgeInsets.fromLTRB(28, 0, 28, 14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
-                  child: filterChips,
+                  child: filterSegment,
                 ),
                 const SizedBox(height: 10),
                 SingleChildScrollView(
@@ -818,13 +977,13 @@ class _MediaDedupePageState extends ConsumerState<MediaDedupePage> {
         }
 
         return Padding(
-          padding: const EdgeInsets.fromLTRB(28, 0, 28, 12),
+          padding: const EdgeInsets.fromLTRB(28, 0, 28, 14),
           child: Row(
             children: [
               Expanded(
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
-                  child: filterChips,
+                  child: filterSegment,
                 ),
               ),
               const SizedBox(width: 16),
@@ -836,31 +995,58 @@ class _MediaDedupePageState extends ConsumerState<MediaDedupePage> {
     );
   }
 
-  Widget _filterChip(String key, String label) {
+  Widget _filterChip(String key, String label, [IconData? icon]) {
     final selected = _selectedFilter == key;
-    return InkWell(
-      borderRadius: BorderRadius.circular(10),
-      onTap: () => setState(() => _selectedFilter = key),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-        decoration: BoxDecoration(
-          color: selected
-              ? AppColors.spotlight.withValues(alpha: 0.18)
-              : Colors.white.withValues(alpha: 0.06),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: AppRadius.borderButton,
+        onTap: () => setState(() => _selectedFilter = key),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+          decoration: BoxDecoration(
             color: selected
-                ? AppColors.spotlight
-                : Colors.white.withValues(alpha: 0.15),
-            width: 1.0,
+                ? AppColors.spotlight.withValues(alpha: 0.22)
+                : Colors.transparent,
+            borderRadius: AppRadius.borderButton,
+            border: Border.all(
+              color: selected
+                  ? AppColors.spotlight.withValues(alpha: 0.44)
+                  : Colors.transparent,
+              width: 1.0,
+            ),
+            boxShadow: selected
+                ? [
+                    BoxShadow(
+                      color: AppColors.spotlight.withValues(alpha: 0.20),
+                      blurRadius: 8,
+                    ),
+                  ]
+                : null,
           ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-            color: selected ? AppColors.spotlight : AppColors.textSecondary,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(
+                  icon,
+                  size: 14,
+                  color: selected
+                      ? AppColors.spotlight
+                      : AppColors.textTertiary,
+                ),
+                const SizedBox(width: 6),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected ? Colors.white : AppColors.textSecondary,
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -869,70 +1055,88 @@ class _MediaDedupePageState extends ConsumerState<MediaDedupePage> {
 
   Widget _buildGroupCard(DuplicateMediaGroup group) {
     return Container(
-      decoration: AppGlass.decoration(radius: 20, elevated: true),
       padding: const EdgeInsets.all(20),
+      decoration: AppGlass.decoration(radius: AppRadius.card, elevated: true),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(
-                Icons.copy_all_rounded,
-                size: 20,
-                color: AppColors.spotlight,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        group.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    ),
-                    if (group.productionYear != null) ...[
-                      const SizedBox(width: 8),
-                      Text(
-                        '(${group.productionYear})',
-                        style: const TextStyle(
-                          color: AppColors.textTertiary,
-                          fontSize: 14,
-                        ),
-                      ),
-                    ],
-                  ],
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: AppColors.spotlight.withValues(alpha: 0.16),
+                  borderRadius: AppRadius.borderButton,
+                ),
+                child: const Icon(
+                  Icons.copy_all_rounded,
+                  size: 18,
+                  color: AppColors.spotlight,
                 ),
               ),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  group.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+              if (group.productionYear != null) ...[
+                const SizedBox(width: 6),
+                Text(
+                  '(${group.productionYear})',
+                  style: const TextStyle(
+                    color: AppColors.textTertiary,
+                    fontSize: 14,
+                  ),
+                ),
+              ],
+              const SizedBox(width: 12),
               VisionGlassBadge(
                 label: group.matchDetail,
-                icon: Icons.verified_outlined,
+                icon: Icons.verified_rounded,
               ),
-              const SizedBox(width: 10),
+              const Spacer(),
               TextButton.icon(
                 onPressed: () => _ignoreGroup(group),
-                icon: const Icon(Icons.remove_circle_outline_rounded, size: 16),
-                label: const Text('忽略此组'),
+                icon: const Icon(Icons.remove_circle_outline_rounded, size: 15),
+                label: const Text('忽略此组', style: TextStyle(fontSize: 12.5)),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.textTertiary,
+                ),
               ),
             ],
           ),
+          const SizedBox(height: 14),
+          Divider(height: 1, color: Colors.white.withValues(alpha: 0.08)),
           const SizedBox(height: 16),
-          const Divider(height: 1, color: Colors.white12),
-          const SizedBox(height: 16),
-          // Items row comparison
-          Wrap(
-            spacing: 16,
-            runSpacing: 16,
-            children: [
-              for (final groupItem in group.items)
-                _buildItemComparisonCard(group, groupItem),
-            ],
+          // Adaptive items comparison grid
+          LayoutBuilder(
+            builder: (context, cardConstraints) {
+              final width = cardConstraints.maxWidth;
+              final int columns = width >= 1280 ? 3 : (width >= 740 ? 2 : 1);
+              final double spacing = 16.0;
+              final double itemWidth =
+                  (width - (columns - 1) * spacing) / columns;
+
+              return Wrap(
+                spacing: spacing,
+                runSpacing: spacing,
+                children: [
+                  for (final groupItem in group.items)
+                    SizedBox(
+                      width: itemWidth,
+                      child: _buildItemComparisonCard(group, groupItem),
+                    ),
+                ],
+              );
+            },
           ),
         ],
       ),
@@ -954,36 +1158,48 @@ class _MediaDedupePageState extends ConsumerState<MediaDedupePage> {
     );
     final scoreDiff = bestGroupItem.metrics.qualityScore - metrics.qualityScore;
 
+    final borderColor = isKeep
+        ? AppColors.success.withValues(alpha: 0.45)
+        : (isSelectedDelete
+            ? AppColors.error.withValues(alpha: 0.50)
+            : Colors.white.withValues(alpha: 0.12));
+
+    final bgColor = isKeep
+        ? AppColors.success.withValues(alpha: 0.08)
+        : (isSelectedDelete
+            ? AppColors.error.withValues(alpha: 0.08)
+            : Colors.white.withValues(alpha: 0.04));
+
     return Container(
-      width: 380,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: isKeep
-            ? AppColors.success.withValues(alpha: 0.08)
-            : (isSelectedDelete
-                  ? AppColors.error.withValues(alpha: 0.06)
-                  : Colors.white.withValues(alpha: 0.04)),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isKeep
-              ? AppColors.success.withValues(alpha: 0.45)
-              : (isSelectedDelete
-                    ? AppColors.error.withValues(alpha: 0.45)
-                    : Colors.white.withValues(alpha: 0.12)),
-          width: 1.2,
-        ),
+        color: bgColor,
+        borderRadius: AppRadius.borderCard,
+        border: Border.all(color: borderColor, width: 1.2),
+        boxShadow: [
+          if (isSelectedDelete)
+            BoxShadow(
+              color: AppColors.error.withValues(alpha: 0.16),
+              blurRadius: 16,
+            )
+          else if (isKeep)
+            BoxShadow(
+              color: AppColors.success.withValues(alpha: 0.12),
+              blurRadius: 16,
+            ),
+        ],
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Poster
           SizedBox(
-            width: 72,
-            height: 108,
+            width: 76,
+            height: 114,
             child: Peek3DCard(
               onTap: () => _openDetail(item),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: AppRadius.borderButton,
                 child: PeekMediaImage(
                   uri: item.imageUri,
                   headers: item.imageHeaders,
@@ -1007,9 +1223,9 @@ class _MediaDedupePageState extends ConsumerState<MediaDedupePage> {
                           horizontal: 8,
                           vertical: 3,
                         ),
-                        decoration: BoxDecoration(
+                        decoration: const BoxDecoration(
                           color: AppColors.success,
-                          borderRadius: BorderRadius.circular(6),
+                          borderRadius: AppRadius.borderButton,
                         ),
                         child: const Text(
                           '推荐保留 (优质)',
@@ -1027,15 +1243,19 @@ class _MediaDedupePageState extends ConsumerState<MediaDedupePage> {
                           vertical: 3,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.redAccent.withValues(alpha: 0.25),
-                          borderRadius: BorderRadius.circular(6),
+                          color: AppColors.error.withValues(alpha: 0.18),
+                          borderRadius: AppRadius.borderButton,
+                          border: Border.all(
+                            color: AppColors.error.withValues(alpha: 0.4),
+                            width: 0.8,
+                          ),
                         ),
                         child: const Text(
                           '冗余拷贝',
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w600,
-                            color: Colors.redAccent,
+                            color: AppColors.error,
                           ),
                         ),
                       ),
@@ -1048,7 +1268,8 @@ class _MediaDedupePageState extends ConsumerState<MediaDedupePage> {
                           style: const TextStyle(
                             fontFamily: 'Cascadia Mono',
                             fontSize: 11,
-                            color: AppColors.textTertiary,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary,
                           ),
                         ),
                         if (!isKeep && scoreDiff > 0)
@@ -1074,7 +1295,7 @@ class _MediaDedupePageState extends ConsumerState<MediaDedupePage> {
                     ),
                     VisionGlassBadge(
                       label: metrics.videoCodec,
-                      icon: Icons.video_file_outlined,
+                      icon: Icons.video_file_rounded,
                     ),
                     VisionGlassBadge(
                       label: metrics.formattedFileSize,
@@ -1082,10 +1303,12 @@ class _MediaDedupePageState extends ConsumerState<MediaDedupePage> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 if (metrics.advantageTags.isNotEmpty)
                   Text(
                     '亮点: ${metrics.advantageTags.join(" · ")}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 11,
                       color: AppColors.textSecondary,
@@ -1099,23 +1322,26 @@ class _MediaDedupePageState extends ConsumerState<MediaDedupePage> {
                       style: OutlinedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
-                          vertical: 6,
+                          vertical: 5,
                         ),
-                        minimumSize: const Size(0, 32),
+                        minimumSize: const Size(0, 30),
+                        shape: AppRadius.shapeButton,
                       ),
                       onPressed: () => _openPreviewPlayback(item),
-                      icon: const Icon(Icons.play_arrow_rounded, size: 16),
+                      icon: const Icon(Icons.play_arrow_rounded, size: 15),
                       label: const Text('试播对比', style: TextStyle(fontSize: 11)),
                     ),
                     const Spacer(),
                     if (!isKeep) ...[
                       InkWell(
+                        borderRadius: AppRadius.borderButton,
                         onTap: () => _toggleDeleteSelection(group.id, item.id),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Checkbox(
                               value: isSelectedDelete,
+                              activeColor: AppColors.error,
                               onChanged: (_) =>
                                   _toggleDeleteSelection(group.id, item.id),
                             ),
@@ -1130,15 +1356,16 @@ class _MediaDedupePageState extends ConsumerState<MediaDedupePage> {
                             alpha: 0.85,
                           ),
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
+                            horizontal: 10,
+                            vertical: 5,
                           ),
-                          minimumSize: const Size(0, 32),
+                          minimumSize: const Size(0, 30),
+                          shape: AppRadius.shapeButton,
                         ),
                         onPressed: () => _deleteItem(item),
                         icon: const Icon(
                           Icons.delete_outline_rounded,
-                          size: 14,
+                          size: 13,
                         ),
                         label: const Text(
                           '清理删除',
@@ -1156,34 +1383,219 @@ class _MediaDedupePageState extends ConsumerState<MediaDedupePage> {
     );
   }
 
+  Widget _buildFloatingActionBar() {
+    final hasSelection = _totalSelectedDeleteCount > 0;
+    return Positioned(
+      left: 0,
+      right: 0,
+      bottom: 24,
+      child: Center(
+        child: AnimatedSwitcher(
+          duration: AppMotion.standard,
+          reverseDuration: AppMotion.fast,
+          switchInCurve: AppMotion.enterCurve,
+          switchOutCurve: AppMotion.exitCurve,
+          transitionBuilder: (child, animation) {
+            return SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0.0, 1.4),
+                end: Offset.zero,
+              ).animate(CurvedAnimation(
+                parent: animation,
+                curve: AppMotion.enterCurve,
+                reverseCurve: AppMotion.exitCurve,
+              )),
+              child: FadeTransition(
+                opacity: CurvedAnimation(
+                  parent: animation,
+                  curve: AppMotion.enterCurve,
+                  reverseCurve: AppMotion.exitCurve,
+                ),
+                child: child,
+              ),
+            );
+          },
+          child: hasSelection
+              ? KeyedSubtree(
+                  key: const ValueKey('dedupe-floating-island-container'),
+                  child: VisionGlassCapsuleIsland(
+                    margin: EdgeInsets.zero,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 10,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: AppColors.error.withValues(alpha: 0.18),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.delete_sweep_rounded,
+                            color: AppColors.error,
+                            size: 18,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Text.rich(
+                          TextSpan(
+                            text: '已选 ',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: AppColors.textSecondary,
+                            ),
+                            children: [
+                              TextSpan(
+                                text: '$_totalSelectedDeleteCount',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                  fontFamily: 'Cascadia Mono',
+                                ),
+                              ),
+                              const TextSpan(text: ' 项 · 预计释放 '),
+                              TextSpan(
+                                text: _formattedSelectedDeleteBytes,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.success,
+                                  fontFamily: 'Cascadia Mono',
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        TextButton(
+                          onPressed: _clearAllDeleteSelection,
+                          child: const Text('取消全选'),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton.icon(
+                          key: const ValueKey(
+                            'dedupe-floating-batch-delete-btn',
+                          ),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.error,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 8,
+                            ),
+                            shape: AppRadius.shapeButton,
+                          ),
+                          onPressed: _batchDeleteSelected,
+                          icon: const Icon(
+                            Icons.delete_sweep_rounded,
+                            size: 16,
+                          ),
+                          label: const Text('立即批量清理'),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              : const SizedBox.shrink(
+                  key: ValueKey('dedupe-floating-island-idle'),
+                ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildEmptyState() {
     return Center(
-      child: Container(
-        padding: const EdgeInsets.all(32),
-        decoration: AppGlass.decoration(radius: 20),
-        child: const Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.check_circle_outline_rounded,
-              color: AppColors.success,
-              size: 48,
-            ),
-            SizedBox(height: 16),
-            Text(
-              '太棒了！媒体库未发现任何冗余重复内容',
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
+      child: SingleChildScrollView(
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 28, vertical: 20),
+          padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 32),
+          constraints: const BoxConstraints(maxWidth: 520),
+          decoration: AppGlass.visionOSDecoration(
+            radius: AppRadius.stage,
+            elevated: true,
+            glowColor: AppColors.success.withValues(alpha: 0.12),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: AppColors.success.withValues(alpha: 0.14),
+                  border: Border.all(
+                    color: AppColors.success.withValues(alpha: 0.36),
+                    width: 1.5,
+                  ),
+                ),
+                child: const Icon(
+                  Icons.verified_rounded,
+                  color: AppColors.success,
+                  size: 44,
+                ),
               ),
-            ),
-            SizedBox(height: 6),
-            Text(
-              '当前分类下没有相同 TMDb ID 或同名上映年份的重复媒体。',
-              style: TextStyle(fontSize: 13, color: AppColors.textTertiary),
-            ),
-          ],
+              const SizedBox(height: 18),
+              const Text(
+                '太棒了！媒体库未发现任何冗余重复内容',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                _scannedItemCount > 0
+                    ? '已对 $_scannedItemCount 个媒体文件执行多维特征识别（比对 TMDb 元数据、封面指纹、演职员与规格特征），当前分类下未检测到冗余拷贝。'
+                    : '当前分类下没有相同 TMDb ID 或同名上映年份的重复媒体。',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 13,
+                  height: 1.5,
+                  color: AppColors.textTertiary,
+                ),
+              ),
+              const SizedBox(height: 22),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.arrow_back_rounded, size: 16),
+                    label: const Text('返回媒体库'),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 10,
+                      ),
+                      side: BorderSide(
+                        color: Colors.white.withValues(alpha: 0.22),
+                        width: 1.0,
+                      ),
+                      shape: AppRadius.shapeButton,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  FilledButton.icon(
+                    onPressed: _scanning ? null : _initAndScan,
+                    icon: const Icon(Icons.refresh_rounded, size: 16),
+                    label: const Text('重新检测'),
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 10,
+                      ),
+                      shape: AppRadius.shapeButton,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

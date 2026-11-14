@@ -46,27 +46,141 @@ class EmbyPlayerApp extends StatelessWidget {
             if (immersive) {
               return ColoredBox(color: AppColors.canvas, child: content);
             }
-            return ClipRRect(
-              borderRadius: AppRadius.borderRadius,
-              child: DecoratedBox(
-                position: DecorationPosition.foreground,
-                decoration: BoxDecoration(
-                  borderRadius: AppRadius.borderRadius,
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.16),
-                    width: 1.0,
-                  ),
-                ),
-                child: ColoredBox(
-                  color: AppColors.canvas,
-                  child: _FramelessWindowSurface(child: content),
-                ),
-              ),
-            );
+            return WindowsWindowFrame(child: content);
           },
         );
       },
       home: const PeekWarmupGate(child: HomeShell()),
+    );
+  }
+}
+
+class WindowsWindowFrame extends StatefulWidget {
+  const WindowsWindowFrame({
+    super.key,
+    required this.child,
+    this.forceSquare,
+  });
+
+  final Widget child;
+  final bool? forceSquare;
+
+  @override
+  State<WindowsWindowFrame> createState() => WindowsWindowFrameState();
+}
+
+class WindowsWindowFrameState extends State<WindowsWindowFrame>
+    with WindowListener {
+  bool _isSquare = false;
+
+  bool get isSquare => widget.forceSquare ?? _isSquare;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!AppMotion.isTest && defaultTargetPlatform == TargetPlatform.windows) {
+      windowManager.addListener(this);
+      _checkWindowState();
+    }
+  }
+
+  @override
+  void dispose() {
+    if (!AppMotion.isTest && defaultTargetPlatform == TargetPlatform.windows) {
+      windowManager.removeListener(this);
+    }
+    super.dispose();
+  }
+
+  Future<void> _checkWindowState() async {
+    try {
+      final isMax = await windowManager.isMaximized();
+      final isFull = await windowManager.isFullScreen();
+      final isDocked = (await windowManager.isDocked()) != null;
+      if (mounted) {
+        final next = isMax || isFull || isDocked;
+        if (_isSquare != next) {
+          setState(() => _isSquare = next);
+        }
+      }
+    } catch (_) {}
+  }
+
+  @override
+  void onWindowMaximize() {
+    if (mounted) setState(() => _isSquare = true);
+  }
+
+  @override
+  void onWindowUnmaximize() {
+    if (mounted) setState(() => _isSquare = false);
+    if (!AppMotion.isTest) _checkWindowState();
+  }
+
+  @override
+  void onWindowEnterFullScreen() {
+    if (mounted) setState(() => _isSquare = true);
+  }
+
+  @override
+  void onWindowLeaveFullScreen() {
+    if (mounted) setState(() => _isSquare = false);
+    if (!AppMotion.isTest) _checkWindowState();
+  }
+
+  @override
+  void onWindowDocked() {
+    if (mounted) setState(() => _isSquare = true);
+  }
+
+  @override
+  void onWindowUndocked() {
+    if (mounted) setState(() => _isSquare = false);
+    if (!AppMotion.isTest) _checkWindowState();
+  }
+
+  @override
+  void onWindowRestore() {
+    if (!AppMotion.isTest) _checkWindowState();
+  }
+
+  @override
+  void onWindowResized() {
+    if (!AppMotion.isTest) _checkWindowState();
+  }
+
+  @override
+  void onWindowMoved() {
+    if (!AppMotion.isTest) _checkWindowState();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final surface = ColoredBox(
+      color: AppColors.canvas,
+      child: _FramelessWindowSurface(child: widget.child),
+    );
+
+    // MASTER.md:52 & PROJECT.md:35:
+    // Windows 11 maximized, snapped (docked) or full screen windows must stay square without
+    // simulated Flutter corner clipping or border rim.
+    if (isSquare) {
+      return surface;
+    }
+
+    return ClipRRect(
+      borderRadius: AppRadius.borderRadius,
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          borderRadius: AppRadius.borderRadius,
+          border: Border.all(
+            color: Colors.white.withValues(alpha: 0.16),
+            width: 1.0,
+          ),
+        ),
+        child: surface,
+      ),
     );
   }
 }

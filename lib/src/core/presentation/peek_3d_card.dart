@@ -75,6 +75,7 @@ class _Peek3DCardState extends State<Peek3DCard> {
       event.position,
       cardToken: _cardToken,
       pointer: event.pointer,
+      cornerRadius: widget.borderRadius,
     );
     if (!_pressed) setState(() => _pressed = true);
   }
@@ -220,35 +221,8 @@ class _Peek3DCardState extends State<Peek3DCard> {
                     ),
                   );
                 },
-                child: ValueListenableBuilder<Object?>(
-                  valueListenable: PeekSharedFlight.activeCardToken,
-                  builder: (context, activeToken, cardContent) {
-                    if (activeToken != _cardToken) {
-                      return cardContent!;
-                    }
-                    return ValueListenableBuilder<double>(
-                      valueListenable: PeekSharedFlight.cardFlightOpacity,
-                      builder: (context, opacity, child) {
-                        if (opacity <= 0.001) {
-                          return Visibility(
-                            visible: false,
-                            maintainSize: true,
-                            maintainAnimation: true,
-                            maintainState: true,
-                            child: child!,
-                          );
-                        }
-                        if (opacity >= 0.999) {
-                          return child!;
-                        }
-                        return Opacity(
-                          opacity: opacity.clamp(0.0, 1.0),
-                          child: child!,
-                        );
-                      },
-                      child: cardContent,
-                    );
-                  },
+                child: PeekFlightSourceHider(
+                  token: _cardToken,
                   child: RepaintBoundary(
                     child: ClipRRect(borderRadius: radius, child: widget.child),
                   ),

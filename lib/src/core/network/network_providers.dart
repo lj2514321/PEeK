@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:embyplayer/src/core/network/server_connectivity_coordinator.dart';
 import 'package:embyplayer/src/core/network/session_expiry_coordinator.dart';
 import 'package:embyplayer/src/core/storage/media_cache_store.dart';
 import 'package:embyplayer/src/core/storage/search_history_store.dart';
@@ -7,9 +8,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 // Export application-level service providers for backward compatibility
 export 'package:embyplayer/src/app/app_providers.dart';
+export 'package:embyplayer/src/core/network/server_connectivity_coordinator.dart';
 
 final sessionExpiryProvider = Provider<SessionExpiryCoordinator>((ref) {
   final coordinator = SessionExpiryCoordinator();
+  ref.onDispose(coordinator.dispose);
+  return coordinator;
+});
+
+final serverConnectivityProvider = Provider<ServerConnectivityCoordinator>((
+  ref,
+) {
+  final coordinator = ServerConnectivityCoordinator();
   ref.onDispose(coordinator.dispose);
   return coordinator;
 });
@@ -25,6 +35,9 @@ final dioProvider = Provider<Dio>((ref) {
   );
   dio.interceptors.add(
     SessionExpiryInterceptor(ref.watch(sessionExpiryProvider)),
+  );
+  dio.interceptors.add(
+    ServerConnectivityInterceptor(ref.watch(serverConnectivityProvider)),
   );
   return dio;
 });

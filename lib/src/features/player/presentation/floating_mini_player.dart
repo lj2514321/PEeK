@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:embyplayer/src/app/glass.dart';
 import 'package:embyplayer/src/app/theme.dart';
 import 'package:embyplayer/src/features/player/presentation/global_playback_coordinator.dart';
@@ -85,13 +87,13 @@ class _FloatingMiniPlayerState extends ConsumerState<FloatingMiniPlayer> {
             },
             child: Container(
               decoration: AppGlass.visionOSDecoration(
-                radius: AppRadius.value,
+                radius: AppRadius.miniPlayer,
                 elevated: true,
                 glowColor: const Color(0x354A90E2),
                 borderOpacity: 0.30,
               ),
               child: ClipRRect(
-                borderRadius: AppRadius.borderRadius,
+                borderRadius: AppRadius.borderMiniPlayer,
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
@@ -122,19 +124,23 @@ class _FloatingMiniPlayerState extends ConsumerState<FloatingMiniPlayer> {
                       child: AnimatedOpacity(
                         opacity: _isHovered ? 1.0 : 0.0,
                         duration: const Duration(milliseconds: 180),
-                        child: Container(
-                          decoration: const BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                                Color(0xA6000000),
-                                Color(0x55000000),
-                                Color(0xB3000000),
-                              ],
-                            ),
-                          ),
-                          child: Stack(
+                        child: ClipRRect(
+                          borderRadius: AppRadius.borderMiniPlayer,
+                          child: BackdropFilter(
+                            filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                            child: Container(
+                              decoration: const BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    Color(0xA6000000),
+                                    Color(0x55000000),
+                                    Color(0xB3000000),
+                                  ],
+                                ),
+                              ),
+                              child: Stack(
                             children: [
                               // Top bar
                               Positioned(
@@ -265,9 +271,11 @@ class _FloatingMiniPlayerState extends ConsumerState<FloatingMiniPlayer> {
                         ),
                       ),
                     ),
-                  ],
+                  ),
                 ),
-              ),
+              ],
+            ),
+          ),
             ),
           ),
         ),
@@ -295,13 +303,13 @@ class _FloatingMiniPlayerState extends ConsumerState<FloatingMiniPlayer> {
         type: MaterialType.transparency,
         child: Container(
           decoration: AppGlass.visionOSDecoration(
-            radius: 14,
+            radius: AppRadius.menu,
             elevated: true,
             glowColor: AppColors.spotlight.withValues(alpha: 0.15),
             borderOpacity: 0.28,
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: AppRadius.borderMenu,
             child: Stack(
               children: [
                 InkWell(
@@ -319,7 +327,7 @@ class _FloatingMiniPlayerState extends ConsumerState<FloatingMiniPlayer> {
                           height: 38,
                           decoration: BoxDecoration(
                             color: Colors.white.withValues(alpha: 0.08),
-                            borderRadius: BorderRadius.circular(8),
+                            borderRadius: AppRadius.borderButton,
                           ),
                           child: const Icon(
                             Icons.smart_display_rounded,

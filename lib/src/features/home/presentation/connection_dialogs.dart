@@ -1,6 +1,6 @@
-import 'package:animations/animations.dart';
 import 'package:embyplayer/src/app/theme.dart';
 import 'package:embyplayer/src/core/network/network_providers.dart';
+import 'package:embyplayer/src/core/presentation/peek_motion.dart';
 import 'package:embyplayer/src/features/auth/presentation/quick_connect_dialog.dart';
 import 'package:embyplayer/src/features/servers/data/media_library_service.dart';
 import 'package:embyplayer/src/features/servers/data/server_authentication_service.dart';
@@ -89,7 +89,7 @@ class _AddServerDialogState extends ConsumerState<AddServerDialog> {
                 labelText: '服务器地址',
                 hintText: 'http://192.168.1.20:8096',
                 helperText: '支持域名、IP、端口和反向代理路径',
-                prefixIcon: Icon(Icons.dns_outlined),
+                prefixIcon: Icon(Icons.dns_rounded),
               ),
             ),
             if (_error != null) ...[
@@ -182,11 +182,8 @@ class _LoginDialogState extends ConsumerState<LoginDialog> {
 
   Future<void> _openQuickConnect() async {
     try {
-      final result = await showModal<QuickConnectStateResult>(
+      final result = await peekShowDialog<QuickConnectStateResult>(
         context: context,
-        configuration: const FadeScaleTransitionConfiguration(
-          barrierColor: Color(0x94000000),
-        ),
         builder: (context) => QuickConnectDialog(
           serverUri: widget.server.apiBaseUri,
           service: ref.read(mediaLibraryProvider),
@@ -286,7 +283,7 @@ class _LoginDialogState extends ConsumerState<LoginDialog> {
               const Row(
                 children: [
                   Icon(
-                    Icons.shield_outlined,
+                    Icons.shield_rounded,
                     size: 17,
                     color: AppColors.textTertiary,
                   ),
@@ -350,9 +347,9 @@ class _DialogTitle extends StatelessWidget {
         Container(
           width: 44,
           height: 44,
-          decoration: BoxDecoration(
+          decoration: const BoxDecoration(
             color: AppColors.surfaceHigh,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: AppRadius.borderInput,
           ),
           child: Icon(icon, color: AppColors.spotlight, size: 22),
         ),
@@ -382,9 +379,9 @@ class _ServerBadge extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
+      decoration: const BoxDecoration(
         color: AppColors.surfaceLow,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppRadius.borderInput,
       ),
       child: Row(
         children: [
@@ -431,7 +428,7 @@ class InlineFormError extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: AppColors.error.withValues(alpha: 0.09),
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: AppRadius.borderButton,
           boxShadow: [
             BoxShadow(
               color: AppColors.error.withValues(alpha: 0.14),

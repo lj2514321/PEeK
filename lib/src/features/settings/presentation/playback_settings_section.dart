@@ -43,7 +43,7 @@ class PlaybackSettingsSection extends StatelessWidget {
     return Container(
       key: const ValueKey('playback-settings-section'),
       padding: const EdgeInsets.all(24),
-      decoration: AppGlass.decoration(radius: 20),
+      decoration: AppGlass.decoration(radius: AppRadius.stage),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -160,7 +160,7 @@ class PlaybackSettingsSection extends StatelessWidget {
               color: settings.enableMiniPlayer
                   ? AppColors.indigo.withValues(alpha: 0.11)
                   : AppColors.surfaceLow,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: AppRadius.borderMenu,
               border: Border.all(
                 color: settings.enableMiniPlayer
                     ? AppColors.indigo.withValues(alpha: 0.5)
@@ -286,7 +286,7 @@ class _HardwareDecodingOption extends StatelessWidget {
         child: InkWell(
           key: ValueKey('hardware-decoding-${mode.name}'),
           onTap: enabled ? onSelected : null,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: AppRadius.borderMenu,
           child: AnimatedContainer(
             duration: AppMotion.responsive(context, AppMotion.fast),
             constraints: const BoxConstraints(minHeight: 88),
@@ -295,7 +295,7 @@ class _HardwareDecodingOption extends StatelessWidget {
               color: selected
                   ? AppColors.indigo.withValues(alpha: 0.11)
                   : AppColors.surfaceLow,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: AppRadius.borderMenu,
               border: Border.all(
                 color: selected ? AppColors.indigo : AppColors.outline,
                 width: selected ? 1.5 : 1,
@@ -306,7 +306,7 @@ class _HardwareDecodingOption extends StatelessWidget {
                 Icon(
                   mode == HardwareDecodingMode.automatic
                       ? Icons.memory_rounded
-                      : Icons.shield_outlined,
+                      : Icons.shield_rounded,
                   color: selected ? AppColors.indigo : AppColors.textTertiary,
                 ),
                 const SizedBox(width: 13),
@@ -400,7 +400,7 @@ class _LongPressSpeedOption extends StatelessWidget {
         child: InkWell(
           key: ValueKey('long-press-speed-${speed.toStringAsFixed(1)}'),
           onTap: enabled ? onSelected : null,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: AppRadius.borderMenu,
           child: AnimatedContainer(
             duration: AppMotion.responsive(context, AppMotion.fast),
             constraints: const BoxConstraints(minHeight: 78),
@@ -409,7 +409,7 @@ class _LongPressSpeedOption extends StatelessWidget {
               color: selected
                   ? AppColors.spotlight.withValues(alpha: 0.09)
                   : AppColors.surfaceLow,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: AppRadius.borderMenu,
               border: Border.all(
                 color: selected ? AppColors.spotlight : AppColors.outline,
                 width: selected ? 1.5 : 1,
@@ -493,7 +493,7 @@ class _SettingsHeader extends StatelessWidget {
           height: 48,
           decoration: BoxDecoration(
             color: AppColors.spotlight.withValues(alpha: 0.11),
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: AppRadius.borderMenu,
           ),
           child: const Icon(
             Icons.high_quality_rounded,
@@ -537,7 +537,7 @@ class _SettingsHeader extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
             decoration: BoxDecoration(
               color: statusColor.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(99),
+              borderRadius: AppRadius.borderCapsule,
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -548,7 +548,7 @@ class _SettingsHeader extends StatelessWidget {
                       : saving
                       ? Icons.sync_rounded
                       : error == null
-                      ? Icons.cloud_done_outlined
+                      ? Icons.cloud_done_rounded
                       : Icons.error_outline_rounded,
                   size: 14,
                   color: statusColor,
@@ -593,7 +593,7 @@ class _BitrateOption extends StatelessWidget {
         child: InkWell(
           key: ValueKey('playback-bitrate-${bitrate.name}'),
           onTap: enabled ? onSelected : null,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: AppRadius.borderMenu,
           child: AnimatedContainer(
             duration: AppMotion.responsive(context, AppMotion.fast),
             constraints: const BoxConstraints(minHeight: 78),
@@ -602,7 +602,7 @@ class _BitrateOption extends StatelessWidget {
               color: selected
                   ? AppColors.spotlight.withValues(alpha: 0.09)
                   : AppColors.surfaceLow,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: AppRadius.borderMenu,
               border: Border.all(
                 color: selected ? AppColors.spotlight : AppColors.outline,
                 width: selected ? 1.5 : 1,
@@ -753,7 +753,7 @@ class _ExternalPlayerConfigCardState extends State<_ExternalPlayerConfigCard> {
         color: settings.useExternalPlayer
             ? AppColors.indigo.withValues(alpha: 0.11)
             : AppColors.surfaceLow,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppRadius.borderMenu,
         border: Border.all(
           color: settings.useExternalPlayer
               ? AppColors.indigo.withValues(alpha: 0.5)
@@ -810,7 +810,7 @@ class _ExternalPlayerConfigCardState extends State<_ExternalPlayerConfigCard> {
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: Colors.black.withValues(alpha: 0.25),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: AppRadius.borderButton,
               border: Border.all(
                 color: Colors.white.withValues(alpha: 0.06),
                 width: 1,
@@ -828,12 +828,12 @@ class _ExternalPlayerConfigCardState extends State<_ExternalPlayerConfigCard> {
                       ),
                       decoration: BoxDecoration(
                         color: hasValidFile
-                            ? const Color(0xFF58C99A).withValues(alpha: 0.16)
+                            ? AppColors.success.withValues(alpha: 0.16)
                             : Colors.amber.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(6),
+                        borderRadius: AppRadius.borderMicro,
                         border: Border.all(
                           color: hasValidFile
-                              ? const Color(0xFF58C99A).withValues(alpha: 0.4)
+                              ? AppColors.success.withValues(alpha: 0.4)
                               : Colors.amber.withValues(alpha: 0.4),
                           width: 1,
                         ),
@@ -847,7 +847,7 @@ class _ExternalPlayerConfigCardState extends State<_ExternalPlayerConfigCard> {
                                 : Icons.warning_amber_rounded,
                             size: 13,
                             color: hasValidFile
-                                ? const Color(0xFF58C99A)
+                                ? AppColors.success
                                 : Colors.amber,
                           ),
                           const SizedBox(width: 4),
@@ -859,7 +859,7 @@ class _ExternalPlayerConfigCardState extends State<_ExternalPlayerConfigCard> {
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
                               color: hasValidFile
-                                  ? const Color(0xFF58C99A)
+                                  ? AppColors.success
                                   : Colors.amber,
                             ),
                           ),
@@ -916,7 +916,7 @@ class _ExternalPlayerConfigCardState extends State<_ExternalPlayerConfigCard> {
                           vertical: 10,
                         ),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: AppRadius.borderBadge,
                         ),
                       ),
                       icon: const Icon(Icons.folder_open_rounded, size: 16),
@@ -956,7 +956,7 @@ class _ExternalPlayerConfigCardState extends State<_ExternalPlayerConfigCard> {
                             vertical: 10,
                           ),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
+                            borderRadius: AppRadius.borderBadge,
                           ),
                         ),
                         icon: _testingLaunch
