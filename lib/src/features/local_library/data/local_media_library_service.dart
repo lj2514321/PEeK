@@ -171,6 +171,43 @@ class LocalMediaLibraryService {
     );
   }
 
+  /// Deletes a local item (file or folder) from disk.
+  ///
+  /// The path re-validation below is the entire reason this method exists: the
+  /// library page used to call `File.delete` itself, so a stale or forged
+  /// `sourcePath` could delete anything the process could reach — bypassing the
+  /// rule that every browse and play path proves the target is still under one
+  /// of the added roots. It also refuses to delete a root itself, because
+  /// removing a library is defined to only drop the record.
+  Future<void> deleteItem(MediaItem item) async {
+    final path = item.sourcePath;
+    if (path == null || path.isEmpty) {
+      throw const LocalMediaLibraryException('这个项目没有可用的本地路径。');
+    }
+    await _ensureAllowed(path);
+    final libraries = await _store.read();
+    final candidate = _normalizePath(File(path).absolute.path);
+    for (final library in libraries) {
+      if (candidate == _normalizePath(library.path)) {
+        throw const LocalMediaLibraryException('不能删除本地媒体库的根目录。');
+      }
+    }
+
+    final type = await FileSystemEntity.type(path, followLinks: false);
+    switch (type) {
+      case FileSystemEntityType.file:
+        await File(path).delete();
+      case FileSystemEntityType.directory:
+        await Directory(path).delete(recursive: true);
+      case FileSystemEntityType.notFound:
+        // Already gone: deleting is idempotent, and reporting "failed" here
+        // would leave the item in the list forever.
+        return;
+      default:
+        await Link(path).delete();
+    }
+  }
+
   Future<MediaItem?> _itemForEntity(FileSystemEntity entity) async {
     final path = entity.path;
     final name = _baseName(path);

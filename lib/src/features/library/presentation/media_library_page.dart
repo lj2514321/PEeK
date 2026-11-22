@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:embyplayer/src/app/theme.dart';
@@ -621,8 +620,10 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
       (screenWidth - maxContentWidth) / 2.0,
     );
 
-    final effectiveGridWidth =
-        math.max(300.0, screenWidth.clamp(0.0, maxContentWidth) - horizontalMargin * 2);
+    final effectiveGridWidth = math.max(
+      300.0,
+      screenWidth.clamp(0.0, maxContentWidth) - horizontalMargin * 2,
+    );
     final baseColumns = switch (effectiveGridWidth) {
       < 440 => 2,
       < 660 => 3,
@@ -1119,16 +1120,10 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
     if (confirm != true) return;
 
     try {
-      if (item.isLocal && item.sourcePath != null) {
-        final file = File(item.sourcePath!);
-        if (await file.exists()) {
-          await file.delete();
-        } else {
-          final dir = Directory(item.sourcePath!);
-          if (await dir.exists()) {
-            await dir.delete(recursive: true);
-          }
-        }
+      if (item.isLocal) {
+        // Never delete from the UI: the local service re-validates that the
+        // path is still inside an added root before touching the disk.
+        await ref.read(localMediaLibraryProvider).deleteItem(item);
       } else if (widget.account != null) {
         final libraryService = ref.read(mediaLibraryProvider);
         await libraryService.deleteItem(widget.account!, item.id);
@@ -1199,25 +1194,21 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
 
     try {
       final libraryService = ref.read(mediaLibraryProvider);
+      final localService = ref.read(localMediaLibraryProvider);
       for (final item in selectedItems) {
         try {
-          if (item.isLocal && item.sourcePath != null) {
-            final file = File(item.sourcePath!);
-            if (await file.exists()) {
-              await file.delete();
-            } else {
-              final dir = Directory(item.sourcePath!);
-              if (await dir.exists()) {
-                await dir.delete(recursive: true);
-              }
-            }
+          if (item.isLocal) {
+            await localService.deleteItem(item);
           } else if (widget.account != null) {
             await libraryService.deleteItem(widget.account!, item.id);
           }
           deletedIds.add(item.id);
           deletedCount++;
         } catch (e) {
+          // The reason matters here: this path removes local files, and a
+          // permission error looks nothing like a 404.
           failedNames.add(item.name);
+          debugPrint('[media_library] delete failed for ${item.name}: $e');
         }
       }
 
