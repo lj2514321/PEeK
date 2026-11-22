@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
+import 'package:embyplayer/src/core/domain/server.dart';
+import 'package:embyplayer/src/core/network/emby_api_helpers.dart';
 import 'package:embyplayer/src/core/storage/secure_token_store.dart';
-import 'package:embyplayer/src/features/servers/domain/server.dart';
 
 class ServerAuthenticationService {
   ServerAuthenticationService(this._dio, this._tokenStore);
@@ -21,13 +22,19 @@ class ServerAuthenticationService {
     final deviceId = await _tokenStore.getOrCreateDeviceId();
 
     try {
-      final authHeader = _authorizationHeader(server.kind, deviceId);
-      final mediaBrowserHeader = _authorizationHeader(
+      final authHeader = EmbyApiHelpers.authorizationHeaderValue(
+        server.kind,
+        deviceId,
+      );
+      final mediaBrowserHeader = EmbyApiHelpers.authorizationHeaderValue(
         ServerKind.jellyfin,
         deviceId,
       );
       final response = await _dio.postUri<Map<String, dynamic>>(
-        _appendPath(server.apiBaseUri, 'Users/AuthenticateByName'),
+        EmbyApiHelpers.appendPath(
+          server.apiBaseUri,
+          'Users/AuthenticateByName',
+        ),
         data: {'Username': normalizedUsername, 'Pw': password},
         options: Options(
           contentType: Headers.jsonContentType,
@@ -135,18 +142,6 @@ class ServerAuthenticationService {
 
   Future<void> remove(ServerProfile profile) {
     return _tokenStore.removeProfile(profile);
-  }
-
-  Uri _appendPath(Uri base, String path) {
-    return base.replace(
-      pathSegments: [...base.pathSegments, ...path.split('/')],
-    );
-  }
-
-  String _authorizationHeader(ServerKind kind, String deviceId) {
-    final scheme = kind == ServerKind.jellyfin ? 'MediaBrowser' : 'Emby';
-    return '$scheme Client="PEeK", '
-        'Device="Windows", DeviceId="$deviceId", Version="0.1.0"';
   }
 }
 

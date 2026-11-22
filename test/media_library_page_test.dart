@@ -1,13 +1,13 @@
 import 'package:dio/dio.dart';
 import 'package:embyplayer/src/app/theme.dart';
-import 'package:embyplayer/src/core/network/network_providers.dart';
+import 'package:embyplayer/src/app/app_providers.dart';
 import 'package:embyplayer/src/features/library/presentation/media_library_page.dart';
 import 'package:embyplayer/src/features/local_library/data/local_media_library_service.dart';
 import 'package:embyplayer/src/features/local_library/data/local_media_library_store.dart';
-import 'package:embyplayer/src/features/local_library/domain/local_media_library.dart';
+import 'package:embyplayer/src/core/domain/local_media_library.dart';
 import 'package:embyplayer/src/features/servers/data/media_library_service.dart';
-import 'package:embyplayer/src/features/servers/domain/media_item.dart';
-import 'package:embyplayer/src/features/servers/domain/server.dart';
+import 'package:embyplayer/src/core/domain/media_item.dart';
+import 'package:embyplayer/src/core/domain/server.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -463,21 +463,21 @@ void main() {
       );
 
       Widget buildApp(AuthenticatedServer? currentAccount) => ProviderScope(
-            overrides: [
-              localMediaLibraryProvider.overrideWithValue(localService),
-              mediaLibraryProvider.overrideWithValue(remoteService),
-            ],
-            child: MaterialApp(
-              theme: AppTheme.dark(),
-              home: Scaffold(
-                body: MediaLibraryPage(
-                  account: currentAccount,
-                  localLibraries: [localLibrary],
-                  onGoHome: _noop,
-                ),
-              ),
+        overrides: [
+          localMediaLibraryProvider.overrideWithValue(localService),
+          mediaLibraryProvider.overrideWithValue(remoteService),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          home: Scaffold(
+            body: MediaLibraryPage(
+              account: currentAccount,
+              localLibraries: [localLibrary],
+              onGoHome: _noop,
             ),
-          );
+          ),
+        ),
+      );
 
       await tester.pumpWidget(buildApp(null));
       await tester.pumpAndSettle();
@@ -535,7 +535,7 @@ void _noop() {}
 
 class _FakeLocalLibraryService extends LocalMediaLibraryService {
   _FakeLocalLibraryService({this.throwOnGetItems = false})
-      : super(MemoryLocalMediaLibraryStore());
+    : super(MemoryLocalMediaLibraryStore());
 
   final bool throwOnGetItems;
 
@@ -687,23 +687,31 @@ class _FakeLibraryService extends MediaLibraryService {
   }
 
   @override
-  Future<void> setFavoriteForItems(
+  Future<BatchUpdateResult> setFavoriteForItems(
     AuthenticatedServer account,
     Iterable<String> itemIds, {
     required bool favorite,
   }) async {
     favoriteIds = itemIds.toSet();
     favoriteValue = favorite;
+    return BatchUpdateResult(
+      requestedIds: itemIds.toList(),
+      failedIds: const [],
+    );
   }
 
   @override
-  Future<void> setPlayedForItems(
+  Future<BatchUpdateResult> setPlayedForItems(
     AuthenticatedServer account,
     Iterable<String> itemIds, {
     required bool played,
   }) async {
     playedIds = itemIds.toSet();
     playedValue = played;
+    return BatchUpdateResult(
+      requestedIds: itemIds.toList(),
+      failedIds: const [],
+    );
   }
 
   final List<String> deletedIds = [];

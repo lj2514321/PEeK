@@ -1,9 +1,32 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:dio/dio.dart';
+import 'package:embyplayer/src/core/storage/secure_token_store.dart';
 import 'package:embyplayer/src/features/download/domain/download_task_item.dart';
 import 'package:embyplayer/src/features/scrobble/data/bangumi_scrobble_service.dart';
+import 'package:embyplayer/src/features/scrobble/data/bangumi_store.dart';
 import 'package:embyplayer/src/features/scrobble/domain/bangumi_profile.dart';
 import 'package:embyplayer/src/features/scrobble/domain/bangumi_subject.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+class _InMemorySecureTokenStore extends SecureTokenStore {
+  final Map<String, String> secrets = {};
+
+  @override
+  Future<String?> readSecret(String key) async => secrets[key];
+
+  @override
+  Future<bool> writeSecret(String key, String value) async {
+    secrets[key] = value;
+    return true;
+  }
+
+  @override
+  Future<void> deleteSecret(String key) async {
+    secrets.remove(key);
+  }
+}
 
 void main() {
   group('BangumiScrobbleService', () {
@@ -119,6 +142,82 @@ void main() {
       expect(revived.accessToken, profile.accessToken);
       expect(revived.autoScrobble, isTrue);
     });
+  });
+
+  group('BangumiStore', () {
+    test(
+      'stores accessToken in SecureTokenStore instead of plaintext JSON',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp('bangumi_store_');
+        addTearDown(() => tempDir.delete(recursive: true));
+        final tokenStore = _InMemorySecureTokenStore();
+        final store = BangumiStore(directory: tempDir, tokenStore: tokenStore);
+
+        const profile = BangumiProfile(
+          userId: 42,
+          username: 'alice',
+          nickname: 'Alice',
+          avatarUrl: 'https://bgm.tv/alice.png',
+          accessToken: 'secret_oauth_token',
+          autoScrobble: true,
+        );
+
+        await store.saveProfile(profile);
+
+        final file = File(
+          '${tempDir.path}${Platform.pathSeparator}bangumi_profile_v1.json',
+        );
+        expect(await file.exists(), isTrue);
+        final rawJson =
+            jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+        expect(rawJson.containsKey('accessToken'), isFalse);
+        expect(tokenStore.secrets.values, contains('secret_oauth_token'));
+
+        final loaded = await store.readProfile();
+        expect(loaded, isNotNull);
+        expect(loaded!.accessToken, 'secret_oauth_token');
+        expect(loaded.username, 'alice');
+
+        await store.clearProfile();
+        expect(tokenStore.secrets, isEmpty);
+        expect(await file.exists(), isFalse);
+      },
+    );
+
+    test(
+      'migrates legacy plaintext JSON token into SecureTokenStore on read',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp(
+          'bangumi_legacy_',
+        );
+        addTearDown(() => tempDir.delete(recursive: true));
+        final file = File(
+          '${tempDir.path}${Platform.pathSeparator}bangumi_profile_v1.json',
+        );
+        await file.writeAsString(
+          jsonEncode({
+            'userId': 77,
+            'username': 'legacy_user',
+            'nickname': 'Legacy',
+            'avatarUrl': '',
+            'accessToken': 'legacy_plaintext_secret',
+            'autoScrobble': false,
+          }),
+        );
+
+        final tokenStore = _InMemorySecureTokenStore();
+        final store = BangumiStore(directory: tempDir, tokenStore: tokenStore);
+
+        final loaded = await store.readProfile();
+        expect(loaded, isNotNull);
+        expect(loaded!.accessToken, 'legacy_plaintext_secret');
+        expect(tokenStore.secrets.values, contains('legacy_plaintext_secret'));
+
+        final scrubbedJson =
+            jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+        expect(scrubbedJson.containsKey('accessToken'), isFalse);
+      },
+    );
   });
 
   group('DownloadTaskItem', () {

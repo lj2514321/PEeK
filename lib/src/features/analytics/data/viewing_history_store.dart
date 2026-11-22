@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:embyplayer/src/core/storage/app_storage_path.dart';
+import 'package:flutter/foundation.dart';
 
 class ViewingRecord {
   const ViewingRecord({
@@ -44,7 +45,7 @@ class ViewingHistoryStore {
   Future<List<ViewingRecord>> readRecords() async {
     try {
       final file = _file;
-      if (!await file.exists()) return _demoRecords();
+      if (!await file.exists()) return const [];
       final content = await file.readAsString();
       final list = jsonDecode(content);
       if (list is List) {
@@ -53,8 +54,12 @@ class ViewingHistoryStore {
             .map(ViewingRecord.fromJson)
             .toList(growable: false);
       }
-    } catch (_) {}
-    return _demoRecords();
+    } catch (error) {
+      // Never substitute made-up data: it would be written back to disk with
+      // the first real record and shown as the user's own history.
+      debugPrint('[viewing_history] read failed: $error');
+    }
+    return const [];
   }
 
   Future<void> recordViewing({
@@ -75,20 +80,8 @@ class ViewingHistoryStore {
       await _file.writeAsString(
         jsonEncode(records.map((e) => e.toJson()).toList()),
       );
-    } catch (_) {}
-  }
-
-  List<ViewingRecord> _demoRecords() {
-    final now = DateTime.now();
-    return List.generate(7, (i) {
-      final day = now.subtract(Duration(days: 6 - i));
-      final dateStr =
-          '${day.year}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
-      return ViewingRecord(
-        dateString: dateStr,
-        minutes: (i + 1) * 35 + (i % 2 == 0 ? 40 : 15),
-        kind: i % 2 == 0 ? 'movie' : 'series',
-      );
-    });
+    } catch (error) {
+      debugPrint('[viewing_history] write failed: $error');
+    }
   }
 }

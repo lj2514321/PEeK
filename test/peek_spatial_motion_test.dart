@@ -4,7 +4,7 @@ import 'package:embyplayer/src/app/app_routes.dart';
 import 'package:embyplayer/src/app/theme.dart';
 import 'package:embyplayer/src/core/domain/media_item.dart';
 import 'package:embyplayer/src/core/domain/server.dart';
-import 'package:embyplayer/src/core/network/network_providers.dart';
+import 'package:embyplayer/src/app/app_providers.dart';
 import 'package:embyplayer/src/core/presentation/peek_border_beam.dart';
 import 'package:embyplayer/src/core/presentation/peek_motion.dart';
 import 'package:embyplayer/src/core/presentation/peek_subpage_top_bar.dart';
@@ -173,10 +173,7 @@ void main() {
                   height: 600,
                   child: PeekIndexedTransitionStack(
                     index: selected,
-                    children: const [
-                      Text('TabZero'),
-                      Text('TabOne'),
-                    ],
+                    children: const [Text('TabZero'), Text('TabOne')],
                   ),
                 );
               },
@@ -186,16 +183,20 @@ void main() {
         await tester.pumpAndSettle();
 
         TickerMode tickerFor(String label) => tester.widget<TickerMode>(
-          find.ancestor(
-            of: find.text(label, skipOffstage: false),
-            matching: find.byType(TickerMode, skipOffstage: false),
-          ).first,
+          find
+              .ancestor(
+                of: find.text(label, skipOffstage: false),
+                matching: find.byType(TickerMode, skipOffstage: false),
+              )
+              .first,
         );
         Offstage offstageFor(String label) => tester.widget<Offstage>(
-          find.ancestor(
-            of: find.text(label, skipOffstage: false),
-            matching: find.byType(Offstage, skipOffstage: false),
-          ).first,
+          find
+              .ancestor(
+                of: find.text(label, skipOffstage: false),
+                matching: find.byType(Offstage, skipOffstage: false),
+              )
+              .first,
         );
 
         expect(tickerFor('TabZero').enabled, isTrue);
@@ -239,7 +240,9 @@ void main() {
 
         // 1. PeekPageRoute push + pop across real animation frames.
         nav.push<void>(
-          PeekPageRoute(builder: (_) => const Scaffold(body: Text('SharedPage'))),
+          PeekPageRoute(
+            builder: (_) => const Scaffold(body: Text('SharedPage')),
+          ),
         );
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 100));
@@ -575,7 +578,9 @@ void main() {
         expect(find.text('Movie Played'), findsOneWidget);
         expect(find.text('Series Unplayed'), findsOneWidget);
 
-        await tester.tap(find.byKey(const ValueKey('person-works-kind-series')));
+        await tester.tap(
+          find.byKey(const ValueKey('person-works-kind-series')),
+        );
         await tester.pumpAndSettle();
         expect(find.text('Movie Played'), findsNothing);
         expect(find.text('Series Unplayed'), findsOneWidget);
@@ -652,11 +657,8 @@ class _StubPersonService extends MediaLibraryService {
     return MediaPage(
       items: List.generate(
         6,
-        (i) => MediaItem(
-          id: 'w-$i',
-          name: 'Work $i',
-          kind: MediaItemKind.movie,
-        ),
+        (i) =>
+            MediaItem(id: 'w-$i', name: 'Work $i', kind: MediaItemKind.movie),
       ),
       totalRecordCount: 6,
       nextStartIndex: 6,

@@ -8,9 +8,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart';
 
-import 'package:embyplayer/src/app/theme.dart';
+import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/core/domain/media_item.dart';
 import 'package:embyplayer/src/core/domain/playback_plan.dart';
+import 'package:embyplayer/src/core/network/network_providers.dart';
+import 'package:embyplayer/src/core/network/session_expiry_coordinator.dart';
 import 'package:embyplayer/src/features/player/domain/player_window_payload.dart';
 import 'package:embyplayer/src/features/player/presentation/playback_page.dart';
 
@@ -42,7 +44,7 @@ class PlayerWindowApp extends StatelessWidget {
   }
 }
 
-class PlayerWindowPage extends StatefulWidget {
+class PlayerWindowPage extends ConsumerStatefulWidget {
   const PlayerWindowPage({
     super.key,
     required this.windowController,
@@ -53,12 +55,13 @@ class PlayerWindowPage extends StatefulWidget {
   final PlayerWindowPayload initialPayload;
 
   @override
-  State<PlayerWindowPage> createState() => _PlayerWindowPageState();
+  ConsumerState<PlayerWindowPage> createState() => _PlayerWindowPageState();
 }
 
-class _PlayerWindowPageState extends State<PlayerWindowPage>
+class _PlayerWindowPageState extends ConsumerState<PlayerWindowPage>
     with WindowListener {
   late PlayerWindowPayload _payload = widget.initialPayload;
+  late final StreamSubscription<SessionExpiryEvent> _sessionExpirySubscription;
   GlobalKey<PlaybackPageState> _playbackKey = GlobalKey<PlaybackPageState>();
   bool _isClosing = false;
   bool _isMaximized = false;
@@ -79,13 +82,35 @@ class _PlayerWindowPageState extends State<PlayerWindowPage>
       _checkInitialWindowState();
     }
     _channel.setMethodCallHandler(_handleMethodCall);
+    // The player window has its own provider scope, so it also has its own
+    // session-expiry coordinator. Without a listener here an expired token is
+    // never acknowledged and every later expiry in this window is dropped.
+    _sessionExpirySubscription = ref
+        .read(sessionExpiryProvider)
+        .events
+        .listen(_handleSessionExpired);
   }
 
   @override
   void dispose() {
+    _sessionExpirySubscription.cancel();
     windowManager.removeListener(this);
     _channel.setMethodCallHandler(null);
     super.dispose();
+  }
+
+  void _handleSessionExpired(SessionExpiryEvent event) {
+    final coordinator = ref.read(sessionExpiryProvider);
+    final token = _payload.account?.accessToken;
+    if (token != null && !event.matches(token)) {
+      coordinator.acknowledge(event);
+      return;
+    }
+    coordinator.acknowledge(event);
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)
+      ?..removeCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('登录已失效，请回到主窗口重新登录后继续播放。')));
   }
 
   Future<void> _checkInitialWindowState() async {

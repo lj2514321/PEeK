@@ -67,7 +67,9 @@ class DownloadManagerService {
           tasksNotifier.value = loaded;
         }
       }
-    } catch (_) {}
+    } catch (error) {
+      debugPrint('[download_manager] load tasks failed: $error');
+    }
   }
 
   Future<void> _saveTasks() async {
@@ -77,7 +79,9 @@ class DownloadManagerService {
       }
       final jsonList = tasks.map((t) => t.toJson()).toList();
       await _registryFile.writeAsString(jsonEncode(jsonList), flush: true);
-    } catch (_) {}
+    } catch (error) {
+      debugPrint('[download_manager] save tasks failed: $error');
+    }
   }
 
   DownloadTaskItem? getCompletedTask(String itemId, {String? mediaSourceId}) {

@@ -1,11 +1,12 @@
 import 'dart:ui';
 
-import 'package:embyplayer/src/app/app_chrome.dart';
+import 'package:embyplayer/src/app/peek_detail_prewarm.dart';
 import 'package:embyplayer/src/app/peek_warmup_gate.dart';
-import 'package:embyplayer/src/app/theme.dart';
+import 'package:embyplayer/src/app/shell/home_shell.dart';
+import 'package:embyplayer/src/core/presentation/app_chrome.dart';
+import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/core/presentation/cinematic_scroll_behavior.dart';
 import 'package:embyplayer/src/core/presentation/peek_smooth_scroll.dart';
-import 'package:embyplayer/src/features/home/presentation/home_shell.dart';
 import 'package:embyplayer/src/features/player/presentation/floating_mini_player.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -18,6 +19,7 @@ class EmbyPlayerApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    PeekDetailPrewarm.ensureHooksRegistered();
     return MaterialApp(
       navigatorKey: rootNavigatorKey,
       title: 'PEeK',
@@ -56,11 +58,7 @@ class EmbyPlayerApp extends StatelessWidget {
 }
 
 class WindowsWindowFrame extends StatefulWidget {
-  const WindowsWindowFrame({
-    super.key,
-    required this.child,
-    this.forceSquare,
-  });
+  const WindowsWindowFrame({super.key, required this.child, this.forceSquare});
 
   final Widget child;
   final bool? forceSquare;

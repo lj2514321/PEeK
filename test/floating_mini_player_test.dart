@@ -1,10 +1,10 @@
 import 'dart:ui';
 
-import 'package:embyplayer/src/features/player/domain/playback_plan.dart';
+import 'package:embyplayer/src/core/domain/playback_plan.dart';
 import 'package:embyplayer/src/features/player/presentation/floating_mini_player.dart';
 import 'package:embyplayer/src/features/player/presentation/global_playback_coordinator.dart';
 import 'package:embyplayer/src/features/player/presentation/playback_runtime.dart';
-import 'package:embyplayer/src/features/servers/domain/media_item.dart';
+import 'package:embyplayer/src/core/domain/media_item.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

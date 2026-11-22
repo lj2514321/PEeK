@@ -4,12 +4,12 @@ import 'package:embyplayer/src/features/download/data/download_manager_service.d
 import 'package:embyplayer/src/features/player/data/playback_service.dart';
 import 'package:embyplayer/src/features/local_library/data/local_media_library_service.dart';
 import 'package:embyplayer/src/features/player/data/playback_settings_store.dart';
-import 'package:embyplayer/src/features/player/domain/playback_plan.dart';
+import 'package:embyplayer/src/core/domain/playback_plan.dart';
 import 'package:embyplayer/src/features/player/domain/playback_queue.dart';
-import 'package:embyplayer/src/features/player/domain/playback_settings.dart';
+import 'package:embyplayer/src/core/domain/playback_settings.dart';
 import 'package:embyplayer/src/features/servers/data/media_library_service.dart';
-import 'package:embyplayer/src/features/servers/domain/media_item.dart';
-import 'package:embyplayer/src/features/servers/domain/server.dart';
+import 'package:embyplayer/src/core/domain/media_item.dart';
+import 'package:embyplayer/src/core/domain/server.dart';
 
 class PreparedPlayback {
   const PreparedPlayback({

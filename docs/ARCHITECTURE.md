@@ -8,18 +8,20 @@
 
 ```text
 App Layer (src/app/)
-  ├── AppRoutes (类型安全中心化路由门面与 3D 页面转场)
+  ├── AppRoutes (类型安全中心化路由门面、Tab 构建器与 3D 页面转场)
   ├── AppProviders (应用顶层依赖注入装配中心 Composition Root)
-  └── 主题 (Theme)、窗口外壳 (AppChrome) 与应用入口
+  ├── shell/HomeShell (一级导航外壳、侧栏/底栏与会话生命周期协调)
+  └── 主题与玻璃原语门面 (Theme/Glass/AppChrome -> core/presentation/) 与应用入口
 Features Layer (src/features/)
   ├── home / library / favorites / people / search / details
   ├── player / danmaku / download / analytics / dedupe
-  ├── local_library / servers / settings
+  ├── auth / local_library / servers / scrobble / settings
   └── 每个特性内聚划分 presentation / domain / data
 Core Domain Layer (src/core/domain/)
-  ├── MediaItem / MediaStreamInfo / MediaFilter (核心媒体公共模型)
-  ├── ServerAccount / ServerType / ServerDiscovery (服务器公共模型)
-  ├── PlaybackPlan / PlaybackSettings (播放与弹幕调度公共模型)
+  ├── MediaItem / MediaSourceInfo / MediaPerson / MediaPage (核心媒体公共模型)
+  ├── MediaLibrarySort / MediaLibraryKindFilter / MediaResolutionFilter / MediaLibraryStatusFilter / MediaLibraryException (公共筛选与异常)
+  ├── ServerKind / ServerProfile / AuthenticatedServer / DiscoveredServer (服务器公共模型)
+  ├── LocalMediaLibrary / PlaybackPlan / PlaybackSettings (本地库与播放公共模型)
   └── ExternalIdInfo / RemoteSearchResult (智能刮削与匹配模型)
 Core Infrastructure Layer (src/core/)
   ├── network (Dio 网络客户端、SessionExpiryCoordinator)
@@ -50,7 +52,7 @@ UI 只依赖统一领域模型，不直接读取 Jellyfin 或 Emby 的 JSON DTO�
    - **自适应内存降采样图层解码 (`peek_media_image.dart`)**：根据卡片类型与视口尺寸注入 `memCacheWidth`（海报 440px、剧集 600px、背景 960px、头像 280px），单张图片 GPU 解码内存从 24MB 锐减至 1MB（降幅 95%）；
    - **超大环境光弥散图层降采样 (`AmbientBackdrop`)**：在 42px 大半径全屏环境光漫反射层指定 `memCacheWidth: 320`，在 100% 保持 VisionOS 空间光品质的前提下将全屏光栅化开销降低逾百倍；
    - **冷启动首帧布局缓冲 (`PeekStaggeredGridItem`)**：初次加载错峰瀑布流时注入 45ms 布局缓冲（`fromInit ? 45 : 0`），待首帧原生合成就绪后平滑展开二维对角涟漪，杜绝初次加载掉帧；
-    - **侧栏展开收起单轨同步与内容区布局解耦 (home_shell.dart / authenticated_home_page.dart / media_library_page.dart)**：消除侧栏展开/收起过渡过程中的微卡顿与掉帧。将原有两个独立 Ticker/Controller 统一为由 HomeShellState 单一驱动的 _sidebarController，使侧栏宽度与主内容区位移在每个微秒完全同相；将顶层包裹整页的 LayoutBuilder 优化为响应式静态感知 (MediaQuery.sizeOf(context))，并在 AnimatedBuilder 中复用预构建的主内容区实例，彻底避免动画期间全页 50+ 卡片与 CustomScrollView 的高频反复重建；同时将 _AppRail 内的 BackdropFilter 尺寸稳定为 224px 并由 ClipRRect 裁剪，消除 GPU 模糊缓冲区的动态重分配颠簸。
+    - **侧栏展开收起单轨同步与内容区布局解耦 (app/shell/home_shell.dart / authenticated_home_page.dart / media_library_page.dart)**：消除侧栏展开/收起过渡过程中的微卡顿与掉帧。将原有两个独立 Ticker/Controller 统一为由 HomeShellState 单一驱动的 _sidebarController，使侧栏宽度与主内容区位移在每个微秒完全同相；将顶层包裹整页的 LayoutBuilder 优化为响应式静态感知 (MediaQuery.sizeOf(context))，并在 AnimatedBuilder 中复用预构建的主内容区实例，彻底避免动画期间全页 50+ 卡片与 CustomScrollView 的高频反复重建；同时将 _AppRail 内的 BackdropFilter 尺寸稳定为 224px 并由 ClipRRect 裁剪，消除 GPU 模糊缓冲区的动态重分配颠簸。
 
 
 

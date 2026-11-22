@@ -1,7 +1,7 @@
 import 'dart:ui';
 
-import 'package:embyplayer/src/app/glass.dart';
-import 'package:embyplayer/src/app/theme.dart';
+import 'package:embyplayer/src/core/presentation/app_glass.dart';
+import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/features/player/presentation/global_playback_coordinator.dart';
 import 'package:embyplayer/src/features/player/presentation/player_window_coordinator.dart';
 import 'package:flutter/material.dart';
@@ -141,141 +141,150 @@ class _FloatingMiniPlayerState extends ConsumerState<FloatingMiniPlayer> {
                                 ),
                               ),
                               child: Stack(
-                            children: [
-                              // Top bar
-                              Positioned(
-                                top: 8,
-                                left: 12,
-                                right: 8,
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        state.item!.name,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
+                                children: [
+                                  // Top bar
+                                  Positioned(
+                                    top: 8,
+                                    left: 12,
+                                    right: 8,
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            state.item!.name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
                                         ),
-                                      ),
+                                        IconButton(
+                                          key: const ValueKey(
+                                            'mini-player-expand',
+                                          ),
+                                          visualDensity: VisualDensity.compact,
+                                          tooltip: '还原全屏播放',
+                                          icon: const Icon(
+                                            Icons.fullscreen_rounded,
+                                            color: Colors.white,
+                                            size: 20,
+                                          ),
+                                          onPressed: () =>
+                                              coordinator.expand(context),
+                                        ),
+                                        IconButton(
+                                          key: const ValueKey(
+                                            'mini-player-close',
+                                          ),
+                                          visualDensity: VisualDensity.compact,
+                                          tooltip: '关闭播放',
+                                          icon: const Icon(
+                                            Icons.close_rounded,
+                                            color: Colors.white70,
+                                            size: 18,
+                                          ),
+                                          onPressed: () => coordinator.close(),
+                                        ),
+                                      ],
                                     ),
-                                    IconButton(
-                                      key: const ValueKey('mini-player-expand'),
-                                      visualDensity: VisualDensity.compact,
-                                      tooltip: '还原全屏播放',
-                                      icon: const Icon(
-                                        Icons.fullscreen_rounded,
-                                        color: Colors.white,
-                                        size: 20,
-                                      ),
-                                      onPressed: () =>
-                                          coordinator.expand(context),
-                                    ),
-                                    IconButton(
-                                      key: const ValueKey('mini-player-close'),
-                                      visualDensity: VisualDensity.compact,
-                                      tooltip: '关闭播放',
-                                      icon: const Icon(
-                                        Icons.close_rounded,
-                                        color: Colors.white70,
-                                        size: 18,
-                                      ),
-                                      onPressed: () => coordinator.close(),
-                                    ),
-                                  ],
-                                ),
-                              ),
+                                  ),
 
-                              // Center Controls
-                              Center(
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    IconButton(
-                                      key: const ValueKey(
-                                        'mini-player-seek-back',
-                                      ),
-                                      tooltip: '快退 10 秒',
-                                      icon: const Icon(
-                                        Icons.replay_10_rounded,
-                                        color: Colors.white,
-                                        size: 24,
-                                      ),
-                                      onPressed: () => coordinator.seekRelative(
-                                        const Duration(seconds: -10),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Container(
-                                      decoration: BoxDecoration(
-                                        color: AppColors.spotlight.withValues(
-                                          alpha: 0.85,
+                                  // Center Controls
+                                  Center(
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        IconButton(
+                                          key: const ValueKey(
+                                            'mini-player-seek-back',
+                                          ),
+                                          tooltip: '快退 10 秒',
+                                          icon: const Icon(
+                                            Icons.replay_10_rounded,
+                                            color: Colors.white,
+                                            size: 24,
+                                          ),
+                                          onPressed: () =>
+                                              coordinator.seekRelative(
+                                                const Duration(seconds: -10),
+                                              ),
                                         ),
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: IconButton(
-                                        key: const ValueKey(
-                                          'mini-player-play-pause',
+                                        const SizedBox(width: 8),
+                                        Container(
+                                          decoration: BoxDecoration(
+                                            color: AppColors.spotlight
+                                                .withValues(alpha: 0.85),
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: IconButton(
+                                            key: const ValueKey(
+                                              'mini-player-play-pause',
+                                            ),
+                                            tooltip: state.playing
+                                                ? '暂停'
+                                                : '播放',
+                                            icon: Icon(
+                                              state.playing
+                                                  ? Icons.pause_rounded
+                                                  : Icons.play_arrow_rounded,
+                                              color: Colors.black,
+                                              size: 26,
+                                            ),
+                                            onPressed: () =>
+                                                coordinator.togglePlayPause(),
+                                          ),
                                         ),
-                                        tooltip: state.playing ? '暂停' : '播放',
-                                        icon: Icon(
-                                          state.playing
-                                              ? Icons.pause_rounded
-                                              : Icons.play_arrow_rounded,
-                                          color: Colors.black,
-                                          size: 26,
+                                        const SizedBox(width: 8),
+                                        IconButton(
+                                          key: const ValueKey(
+                                            'mini-player-seek-forward',
+                                          ),
+                                          tooltip: '快进 10 秒',
+                                          icon: const Icon(
+                                            Icons.forward_10_rounded,
+                                            color: Colors.white,
+                                            size: 24,
+                                          ),
+                                          onPressed: () =>
+                                              coordinator.seekRelative(
+                                                const Duration(seconds: 10),
+                                              ),
                                         ),
-                                        onPressed: () =>
-                                            coordinator.togglePlayPause(),
-                                      ),
+                                      ],
                                     ),
-                                    const SizedBox(width: 8),
-                                    IconButton(
-                                      key: const ValueKey(
-                                        'mini-player-seek-forward',
-                                      ),
-                                      tooltip: '快进 10 秒',
-                                      icon: const Icon(
-                                        Icons.forward_10_rounded,
-                                        color: Colors.white,
-                                        size: 24,
-                                      ),
-                                      onPressed: () => coordinator.seekRelative(
-                                        const Duration(seconds: 10),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
+                                  ),
 
-                              // Bottom Progress Indicator
-                              Positioned(
-                                left: 0,
-                                right: 0,
-                                bottom: 0,
-                                child: LinearProgressIndicator(
-                                  value: state.duration.inMilliseconds > 0
-                                      ? (state.position.inMilliseconds /
-                                                state.duration.inMilliseconds)
-                                            .clamp(0.0, 1.0)
-                                      : 0.0,
-                                  backgroundColor: Colors.white12,
-                                  color: AppColors.spotlight,
-                                  minHeight: 3,
-                                ),
+                                  // Bottom Progress Indicator
+                                  Positioned(
+                                    left: 0,
+                                    right: 0,
+                                    bottom: 0,
+                                    child: LinearProgressIndicator(
+                                      value: state.duration.inMilliseconds > 0
+                                          ? (state.position.inMilliseconds /
+                                                    state
+                                                        .duration
+                                                        .inMilliseconds)
+                                                .clamp(0.0, 1.0)
+                                          : 0.0,
+                                      backgroundColor: Colors.white12,
+                                      color: AppColors.spotlight,
+                                      minHeight: 3,
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ],
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
+                  ],
                 ),
-              ],
-            ),
-          ),
+              ),
             ),
           ),
         ),

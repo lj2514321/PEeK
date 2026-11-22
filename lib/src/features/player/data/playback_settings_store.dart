@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:embyplayer/src/core/storage/app_storage_path.dart';
-import 'package:embyplayer/src/features/player/domain/playback_settings.dart';
+import 'package:embyplayer/src/core/domain/playback_settings.dart';
 
 abstract interface class PlaybackSettingsStore {
   Future<PlaybackSettings> read();

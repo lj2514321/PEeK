@@ -2,14 +2,16 @@ import 'dart:ui';
 
 import 'package:dio/dio.dart';
 import 'package:embyplayer/src/app/app.dart';
+import 'package:embyplayer/src/app/app_providers.dart';
 import 'package:embyplayer/src/core/network/network_providers.dart';
+import 'package:embyplayer/src/core/network/session_expiry_coordinator.dart';
 import 'package:embyplayer/src/core/storage/search_history_store.dart';
 import 'package:embyplayer/src/core/storage/secure_token_store.dart';
 import 'package:embyplayer/src/features/player/data/playback_settings_store.dart';
 import 'package:embyplayer/src/features/servers/data/media_library_service.dart';
 import 'package:embyplayer/src/features/servers/data/server_authentication_service.dart';
-import 'package:embyplayer/src/features/servers/domain/media_item.dart';
-import 'package:embyplayer/src/features/servers/domain/server.dart';
+import 'package:embyplayer/src/core/domain/media_item.dart';
+import 'package:embyplayer/src/core/domain/server.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -388,7 +390,10 @@ void main() {
       // Collapse the rail
       await tester.tap(find.byKey(const ValueKey('sidebar-toggle')));
       await tester.pumpAndSettle();
-      expect(tester.getSize(find.byKey(const ValueKey('app-sidebar'))).width, 80);
+      expect(
+        tester.getSize(find.byKey(const ValueKey('app-sidebar'))).width,
+        80,
+      );
 
       // In collapsed mode, destination width is strictly 44, height is 44 (perfect circular plate matching selected indicator)
       expect(tester.getSize(mediaLibFinder), const Size(44, 44));
@@ -405,7 +410,9 @@ void main() {
         const ValueKey('sidebar-destination-hover-媒体库'),
       );
       expect(hoverOpacityFinder, findsOneWidget);
-      final animatedOpacity = tester.widget<AnimatedOpacity>(hoverOpacityFinder);
+      final animatedOpacity = tester.widget<AnimatedOpacity>(
+        hoverOpacityFinder,
+      );
       expect(animatedOpacity.opacity, 1.0);
 
       final hoverBoxFinder = find.descendant(
@@ -413,71 +420,77 @@ void main() {
         matching: find.byType(DecoratedBox),
       );
       expect(hoverBoxFinder, findsOneWidget);
-      final hoverDec = tester.widget<DecoratedBox>(hoverBoxFinder).decoration as BoxDecoration;
+      final hoverDec =
+          tester.widget<DecoratedBox>(hoverBoxFinder).decoration
+              as BoxDecoration;
       expect(hoverDec.borderRadius, BorderRadius.circular(22.0));
 
       // Move mouse away to un-hover
       await mouse.moveTo(Offset.zero);
       await tester.pumpAndSettle();
-      final unhoveredOpacity = tester.widget<AnimatedOpacity>(hoverOpacityFinder);
+      final unhoveredOpacity = tester.widget<AnimatedOpacity>(
+        hoverOpacityFinder,
+      );
       expect(unhoveredOpacity.opacity, 0.0);
       await mouse.removePointer();
 
       // Re-expand the rail
       await tester.tap(find.byKey(const ValueKey('sidebar-toggle')));
       await tester.pumpAndSettle();
-      expect(tester.getSize(find.byKey(const ValueKey('app-sidebar'))).width, 224);
+      expect(
+        tester.getSize(find.byKey(const ValueKey('app-sidebar'))).width,
+        224,
+      );
       expect(tester.getSize(mediaLibFinder), const Size(192, 44));
       expect(tester.getSize(liquidIndicatorFinder).width, 192);
     },
   );
 
-  testWidgets(
-    'opens keyboard shortcuts dialog and dismisses with Esc',
-    (tester) async {
-      tester.view.physicalSize = const Size(1280, 800);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      final account = _account();
-      final library = _ShellLibraryService();
+  testWidgets('opens keyboard shortcuts dialog and dismisses with Esc', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final account = _account();
+    final library = _ShellLibraryService();
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            serverAuthenticationProvider.overrideWithValue(
-              _ShellAuthenticationService(account),
-            ),
-            mediaLibraryProvider.overrideWithValue(library),
-            searchHistoryStoreProvider.overrideWithValue(
-              MemorySearchHistoryStore(),
-            ),
-            playbackSettingsStoreProvider.overrideWithValue(
-              MemoryPlaybackSettingsStore(),
-            ),
-          ],
-          child: const EmbyPlayerApp(),
-        ),
-      );
-      await tester.pumpAndSettle();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          serverAuthenticationProvider.overrideWithValue(
+            _ShellAuthenticationService(account),
+          ),
+          mediaLibraryProvider.overrideWithValue(library),
+          searchHistoryStoreProvider.overrideWithValue(
+            MemorySearchHistoryStore(),
+          ),
+          playbackSettingsStoreProvider.overrideWithValue(
+            MemoryPlaybackSettingsStore(),
+          ),
+        ],
+        child: const EmbyPlayerApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      // Tap the keyboard shortcuts icon in top command bar
-      final keyboardIconFinder = find.byTooltip('键盘快捷键（? / F1）');
-      expect(keyboardIconFinder, findsOneWidget);
-      await tester.tap(keyboardIconFinder);
-      await tester.pumpAndSettle();
+    // Tap the keyboard shortcuts icon in top command bar
+    final keyboardIconFinder = find.byTooltip('键盘快捷键（? / F1）');
+    expect(keyboardIconFinder, findsOneWidget);
+    await tester.tap(keyboardIconFinder);
+    await tester.pumpAndSettle();
 
-      expect(find.text('PEeK 键盘操作与快捷键速查'), findsOneWidget);
-      expect(find.text('页面与导航'), findsOneWidget);
-      expect(find.text('播放器快捷控制'), findsOneWidget);
+    expect(find.text('PEeK 键盘操作与快捷键速查'), findsOneWidget);
+    expect(find.text('页面与导航'), findsOneWidget);
+    expect(find.text('播放器快捷控制'), findsOneWidget);
 
-      // Press Esc to dismiss
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pumpAndSettle();
+    // Press Esc to dismiss
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
 
-      expect(find.text('PEeK 键盘操作与快捷键速查'), findsNothing);
-    },
-  );
+    expect(find.text('PEeK 键盘操作与快捷键速查'), findsNothing);
+  });
 
   testWidgets(
     'opens more destinations bottom sheet in compact layout and navigates',
@@ -601,12 +614,56 @@ void main() {
       expect(find.byKey(const ValueKey('server-offline-banner')), findsNothing);
     },
   );
+
+  testWidgets(
+    'logs out active session and acknowledges expiry event when sessionExpiryProvider fires',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final account = _account();
+      final authService = _ShellAuthenticationService(account);
+      final library = _ShellLibraryService();
+      final expiryCoordinator = SessionExpiryCoordinator();
+      addTearDown(expiryCoordinator.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            serverAuthenticationProvider.overrideWithValue(authService),
+            mediaLibraryProvider.overrideWithValue(library),
+            sessionExpiryProvider.overrideWithValue(expiryCoordinator),
+            searchHistoryStoreProvider.overrideWithValue(
+              MemorySearchHistoryStore(),
+            ),
+            playbackSettingsStoreProvider.overrideWithValue(
+              MemoryPlaybackSettingsStore(),
+            ),
+          ],
+          child: const EmbyPlayerApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('connection-home')), findsNothing);
+
+      expiryCoordinator.notify(account.accessToken);
+      await tester.pumpAndSettle();
+
+      expect(authService.loggedOutCount, 1);
+      expect(find.byKey(const ValueKey('connection-home')), findsOneWidget);
+      expect(find.text('登录已失效，请重新登录服务器。'), findsOneWidget);
+    },
+  );
 }
 
 class _ShellAuthenticationService extends ServerAuthenticationService {
   _ShellAuthenticationService(this.account) : super(Dio(), SecureTokenStore());
 
   final AuthenticatedServer account;
+  bool _signedIn = true;
+  int loggedOutCount = 0;
 
   @override
   Future<ServerAccountState> restoreSessionState() async {
@@ -614,11 +671,17 @@ class _ShellAuthenticationService extends ServerAuthenticationService {
       accounts: [
         ServerAccountEntry(
           profile: ServerProfile.fromSession(account),
-          session: account,
+          session: _signedIn ? account : null,
         ),
       ],
-      activeSession: account,
+      activeSession: _signedIn ? account : null,
     );
+  }
+
+  @override
+  Future<void> logout(AuthenticatedServer account) async {
+    loggedOutCount += 1;
+    _signedIn = false;
   }
 }
 

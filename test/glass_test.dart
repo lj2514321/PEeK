@@ -58,10 +58,7 @@ void main() {
               alignment: Alignment.bottomCenter,
               child: GlassSheet(
                 blur: 24,
-                child: SizedBox(
-                  height: 200,
-                  child: Text('Sheet Content'),
-                ),
+                child: SizedBox(height: 200, child: Text('Sheet Content')),
               ),
             ),
           ),
@@ -124,7 +121,9 @@ void main() {
         ),
       );
       final glassBox = decoratedBoxes.firstWhere(
-        (box) => box.decoration is BoxDecoration && (box.decoration as BoxDecoration).border != null,
+        (box) =>
+            box.decoration is BoxDecoration &&
+            (box.decoration as BoxDecoration).border != null,
       );
       final decoration = glassBox.decoration as BoxDecoration;
       expect(decoration.borderRadius, AppRadius.borderStage);

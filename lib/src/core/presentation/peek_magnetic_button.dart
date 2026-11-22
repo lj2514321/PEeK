@@ -1,4 +1,4 @@
-import 'package:embyplayer/src/app/theme.dart';
+import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 

@@ -1,6 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:embyplayer/src/features/servers/data/server_discovery_service.dart';
-import 'package:embyplayer/src/features/servers/domain/server.dart';
+import 'package:embyplayer/src/core/domain/server.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

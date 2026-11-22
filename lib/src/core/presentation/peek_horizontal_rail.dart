@@ -1,4 +1,4 @@
-import 'package:embyplayer/src/app/theme.dart';
+import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/core/presentation/peek_motion.dart';
 import 'package:embyplayer/src/core/presentation/peek_smooth_scroll.dart';
 import 'package:flutter/gestures.dart';

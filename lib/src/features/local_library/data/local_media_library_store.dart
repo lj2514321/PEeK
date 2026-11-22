@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:embyplayer/src/core/storage/app_storage_path.dart';
-import 'package:embyplayer/src/features/local_library/domain/local_media_library.dart';
+import 'package:embyplayer/src/core/domain/local_media_library.dart';
 
 abstract interface class LocalMediaLibraryStore {
   Future<List<LocalMediaLibrary>> read();

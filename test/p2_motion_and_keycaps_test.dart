@@ -2,8 +2,8 @@ import 'package:embyplayer/src/app/theme.dart';
 import 'package:embyplayer/src/core/presentation/peek_keycap_badge.dart';
 import 'package:embyplayer/src/features/player/domain/audio_enhancement_settings.dart';
 import 'package:embyplayer/src/features/player/domain/audio_equalizer_settings.dart';
-import 'package:embyplayer/src/features/player/domain/playback_plan.dart';
-import 'package:embyplayer/src/features/player/domain/playback_settings.dart';
+import 'package:embyplayer/src/core/domain/playback_plan.dart';
+import 'package:embyplayer/src/core/domain/playback_settings.dart';
 import 'package:embyplayer/src/features/player/domain/video_shader_preset.dart';
 import 'package:embyplayer/src/features/player/presentation/audio_enhancement_sheet.dart';
 import 'package:embyplayer/src/features/player/presentation/playback_controls.dart';
@@ -52,7 +52,10 @@ void main() {
       // When shortcut is present, richMessage is used
       expect(tooltip.richMessage, isNotNull);
       final span = tooltip.richMessage as TextSpan;
-      expect(span.children?.any((c) => c is TextSpan && c.text == '播放'), isTrue);
+      expect(
+        span.children?.any((c) => c is TextSpan && c.text == '播放'),
+        isTrue,
+      );
     });
   });
 

@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
-import 'package:embyplayer/src/features/servers/domain/server.dart';
+import 'package:embyplayer/src/core/domain/server.dart';
+import 'package:embyplayer/src/core/network/emby_api_helpers.dart';
 
 class ServerDiscoveryService {
   ServerDiscoveryService(this._dio);
@@ -10,27 +11,31 @@ class ServerDiscoveryService {
     final input = _parseAddress(rawAddress);
     final candidates = <Uri>[
       input,
-      if (!_endsWithEmby(input)) _appendPath(input, 'emby'),
+      if (!_endsWithEmby(input)) EmbyApiHelpers.appendPath(input, 'emby'),
     ];
 
     for (final apiBaseUri in candidates) {
       try {
         final response = await _dio.getUri<Map<String, dynamic>>(
-          _appendPath(apiBaseUri, 'System/Info/Public'),
+          EmbyApiHelpers.appendPath(apiBaseUri, 'System/Info/Public'),
           options: Options(validateStatus: (status) => status == 200),
         );
         final data = response.data;
         if (data == null) continue;
 
-        final productName = _readString(data, 'ProductName');
+        final productName = EmbyApiHelpers.readString(data, 'ProductName');
         final kind = _detectKind(productName);
         if (kind == null) continue;
 
         return DiscoveredServer(
           kind: kind,
-          name: _readString(data, 'ServerName', fallback: kind.label),
-          version: _readString(data, 'Version', fallback: '未知版本'),
-          serverId: _readString(data, 'Id'),
+          name: EmbyApiHelpers.readString(
+            data,
+            'ServerName',
+            fallback: kind.label,
+          ),
+          version: EmbyApiHelpers.readString(data, 'Version', fallback: '未知版本'),
+          serverId: EmbyApiHelpers.readString(data, 'Id'),
           apiBaseUri: apiBaseUri,
         );
       } on DioException {
@@ -69,26 +74,11 @@ class ServerDiscoveryService {
     return uri.pathSegments.isNotEmpty && uri.pathSegments.last == 'emby';
   }
 
-  Uri _appendPath(Uri base, String path) {
-    return base.replace(
-      pathSegments: [...base.pathSegments, ...path.split('/')],
-    );
-  }
-
   ServerKind? _detectKind(String productName) {
     final normalized = productName.toLowerCase();
     if (normalized.contains('jellyfin')) return ServerKind.jellyfin;
     if (normalized.contains('emby')) return ServerKind.emby;
     return null;
-  }
-
-  String _readString(
-    Map<String, dynamic> data,
-    String key, {
-    String fallback = '',
-  }) {
-    final value = data[key];
-    return value is String && value.isNotEmpty ? value : fallback;
   }
 }
 

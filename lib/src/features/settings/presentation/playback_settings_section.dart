@@ -1,9 +1,9 @@
 import 'dart:io';
 
-import 'package:embyplayer/src/app/glass.dart';
-import 'package:embyplayer/src/app/theme.dart';
+import 'package:embyplayer/src/core/presentation/app_glass.dart';
+import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/features/player/data/external_player_service.dart';
-import 'package:embyplayer/src/features/player/domain/playback_settings.dart';
+import 'package:embyplayer/src/core/domain/playback_settings.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
@@ -293,11 +293,11 @@ class _HardwareDecodingOption extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             decoration: BoxDecoration(
               color: selected
-                  ? AppColors.indigo.withValues(alpha: 0.11)
+                  ? AppColors.spotlight.withValues(alpha: 0.09)
                   : AppColors.surfaceLow,
               borderRadius: AppRadius.borderMenu,
               border: Border.all(
-                color: selected ? AppColors.indigo : AppColors.outline,
+                color: selected ? AppColors.spotlight : AppColors.outline,
                 width: selected ? 1.5 : 1,
               ),
             ),
@@ -307,7 +307,9 @@ class _HardwareDecodingOption extends StatelessWidget {
                   mode == HardwareDecodingMode.automatic
                       ? Icons.memory_rounded
                       : Icons.shield_rounded,
-                  color: selected ? AppColors.indigo : AppColors.textTertiary,
+                  color: selected
+                      ? AppColors.spotlight
+                      : AppColors.textTertiary,
                 ),
                 const SizedBox(width: 13),
                 Expanded(
@@ -344,7 +346,7 @@ class _HardwareDecodingOption extends StatelessWidget {
                   const Icon(
                     Icons.check_circle_rounded,
                     size: 18,
-                    color: AppColors.indigo,
+                    color: AppColors.spotlight,
                   ),
                 ],
               ],
@@ -751,12 +753,12 @@ class _ExternalPlayerConfigCardState extends State<_ExternalPlayerConfigCard> {
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: settings.useExternalPlayer
-            ? AppColors.indigo.withValues(alpha: 0.11)
+            ? AppColors.spotlight.withValues(alpha: 0.09)
             : AppColors.surfaceLow,
         borderRadius: AppRadius.borderMenu,
         border: Border.all(
           color: settings.useExternalPlayer
-              ? AppColors.indigo.withValues(alpha: 0.5)
+              ? AppColors.spotlight.withValues(alpha: 0.5)
               : Colors.white.withValues(alpha: 0.08),
           width: 1,
         ),
@@ -769,7 +771,7 @@ class _ExternalPlayerConfigCardState extends State<_ExternalPlayerConfigCard> {
               Icon(
                 Icons.open_in_new_rounded,
                 color: settings.useExternalPlayer
-                    ? AppColors.indigo
+                    ? AppColors.spotlight
                     : AppColors.textTertiary,
                 size: 24,
               ),
@@ -800,7 +802,7 @@ class _ExternalPlayerConfigCardState extends State<_ExternalPlayerConfigCard> {
               Switch.adaptive(
                 key: const ValueKey('setting-use-external-player'),
                 value: settings.useExternalPlayer,
-                activeTrackColor: AppColors.indigo,
+                activeTrackColor: AppColors.spotlight,
                 onChanged: enabled ? widget.onUseExternalPlayerChanged : null,
               ),
             ],
@@ -829,12 +831,12 @@ class _ExternalPlayerConfigCardState extends State<_ExternalPlayerConfigCard> {
                       decoration: BoxDecoration(
                         color: hasValidFile
                             ? AppColors.success.withValues(alpha: 0.16)
-                            : Colors.amber.withValues(alpha: 0.16),
+                            : AppColors.spotlightLight.withValues(alpha: 0.16),
                         borderRadius: AppRadius.borderMicro,
                         border: Border.all(
                           color: hasValidFile
                               ? AppColors.success.withValues(alpha: 0.4)
-                              : Colors.amber.withValues(alpha: 0.4),
+                              : AppColors.spotlightLight.withValues(alpha: 0.4),
                           width: 1,
                         ),
                       ),
@@ -848,7 +850,7 @@ class _ExternalPlayerConfigCardState extends State<_ExternalPlayerConfigCard> {
                             size: 13,
                             color: hasValidFile
                                 ? AppColors.success
-                                : Colors.amber,
+                                : AppColors.spotlightLight,
                           ),
                           const SizedBox(width: 4),
                           Text(
@@ -860,7 +862,7 @@ class _ExternalPlayerConfigCardState extends State<_ExternalPlayerConfigCard> {
                               fontWeight: FontWeight.w600,
                               color: hasValidFile
                                   ? AppColors.success
-                                  : Colors.amber,
+                                  : AppColors.spotlightLight,
                             ),
                           ),
                         ],
@@ -874,14 +876,14 @@ class _ExternalPlayerConfigCardState extends State<_ExternalPlayerConfigCard> {
                           vertical: 2,
                         ),
                         decoration: BoxDecoration(
-                          color: AppColors.indigo.withValues(alpha: 0.18),
-                          borderRadius: BorderRadius.circular(4),
+                          color: AppColors.spotlight.withValues(alpha: 0.16),
+                          borderRadius: AppRadius.borderMicro,
                         ),
                         child: const Text(
                           '自定义路径',
                           style: TextStyle(
                             fontSize: 10,
-                            color: AppColors.indigo,
+                            color: AppColors.spotlight,
                             fontWeight: FontWeight.w500,
                           ),
                         ),

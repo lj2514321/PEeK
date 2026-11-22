@@ -8,8 +8,8 @@ import 'package:embyplayer/src/features/home/presentation/connection_dialogs.dar
 import 'package:embyplayer/src/features/scrobble/data/bangumi_store.dart';
 import 'package:embyplayer/src/features/scrobble/domain/bangumi_profile.dart';
 import 'package:embyplayer/src/features/scrobble/presentation/bangumi_binding_sheet.dart';
-import 'package:embyplayer/src/features/servers/domain/media_item.dart';
-import 'package:embyplayer/src/features/servers/domain/server.dart';
+import 'package:embyplayer/src/core/domain/media_item.dart';
+import 'package:embyplayer/src/core/domain/server.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -107,124 +107,137 @@ Future<void> _verifyCaretAndDragSelection(
 }
 
 void main() {
-  testWidgets('AddServerDialog text input supports mouse caret placement and drag selection', (tester) async {
-    await tester.pumpWidget(_wrapWithAppShell(const AddServerDialog()));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'AddServerDialog text input supports mouse caret placement and drag selection',
+    (tester) async {
+      await tester.pumpWidget(_wrapWithAppShell(const AddServerDialog()));
+      await tester.pumpAndSettle();
 
-    await _verifyCaretAndDragSelection(
-      tester,
-      find.byType(TextField).first,
-      sampleText: 'https://emby.example.com:8920',
-    );
-  });
+      await _verifyCaretAndDragSelection(
+        tester,
+        find.byType(TextField).first,
+        sampleText: 'https://emby.example.com:8920',
+      );
+    },
+  );
 
-  testWidgets('LoginDialog username text input supports mouse caret placement and drag selection', (tester) async {
-    final server = DiscoveredServer(
-      kind: ServerKind.emby,
-      name: 'Home Cinema',
-      version: '4.8.0',
-      serverId: 'srv-1',
-      apiBaseUri: Uri.parse('http://192.168.1.20:8096'),
-    );
-    await tester.pumpWidget(_wrapWithAppShell(LoginDialog(server: server)));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'LoginDialog username text input supports mouse caret placement and drag selection',
+    (tester) async {
+      final server = DiscoveredServer(
+        kind: ServerKind.emby,
+        name: 'Home Cinema',
+        version: '4.8.0',
+        serverId: 'srv-1',
+        apiBaseUri: Uri.parse('http://192.168.1.20:8096'),
+      );
+      await tester.pumpWidget(_wrapWithAppShell(LoginDialog(server: server)));
+      await tester.pumpAndSettle();
 
-    await _verifyCaretAndDragSelection(
-      tester,
-      find.byType(TextField).first,
-      sampleText: 'administrator_account',
-    );
-  });
+      await _verifyCaretAndDragSelection(
+        tester,
+        find.byType(TextField).first,
+        sampleText: 'administrator_account',
+      );
+    },
+  );
 
-  testWidgets('DanmakuSettingsSheet text inputs support mouse caret placement and drag selection', (tester) async {
-    await tester.pumpWidget(
-      _wrapWithAppShell(
-        Dialog(
-          backgroundColor: Colors.transparent,
-          child: DanmakuSettingsSheet(
-            preferences: const DanmakuPreferences(),
-            onPreferencesChanged: (_) {},
-            onSendDanmaku: (text, {int color = 0xFFFFFFFF, int type = 1}) {},
+  testWidgets(
+    'DanmakuSettingsSheet text inputs support mouse caret placement and drag selection',
+    (tester) async {
+      await tester.pumpWidget(
+        _wrapWithAppShell(
+          Dialog(
+            backgroundColor: Colors.transparent,
+            child: DanmakuSettingsSheet(
+              preferences: const DanmakuPreferences(),
+              onPreferencesChanged: (_) {},
+              onSendDanmaku: (text, {int color = 0xFFFFFFFF, int type = 1}) {},
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    final blockField = find.byType(TextField).at(0);
-    await tester.ensureVisible(blockField);
-    await tester.pumpAndSettle();
-    await _verifyCaretAndDragSelection(
-      tester,
-      blockField,
-      sampleText: '剧透警告关键词测试',
-    );
+      final blockField = find.byType(TextField).at(0);
+      await tester.ensureVisible(blockField);
+      await tester.pumpAndSettle();
+      await _verifyCaretAndDragSelection(
+        tester,
+        blockField,
+        sampleText: '剧透警告关键词测试',
+      );
 
-    final liveField = find.byType(TextField).at(1);
-    await tester.ensureVisible(liveField);
-    await tester.pumpAndSettle();
-    await _verifyCaretAndDragSelection(
-      tester,
-      liveField,
-      sampleText: '前方高能弹幕测试文本',
-    );
-  });
+      final liveField = find.byType(TextField).at(1);
+      await tester.ensureVisible(liveField);
+      await tester.pumpAndSettle();
+      await _verifyCaretAndDragSelection(
+        tester,
+        liveField,
+        sampleText: '前方高能弹幕测试文本',
+      );
+    },
+  );
 
-  testWidgets('BangumiBindingSheet text input supports mouse caret placement and drag selection when visible', (tester) async {
-    await tester.pumpWidget(
-      _wrapWithAppShell(
-        Dialog(
-          backgroundColor: Colors.transparent,
-          child: BangumiBindingSheet(bangumiStore: _FakeBangumiStore()),
+  testWidgets(
+    'BangumiBindingSheet text input supports mouse caret placement and drag selection when visible',
+    (tester) async {
+      await tester.pumpWidget(
+        _wrapWithAppShell(
+          Dialog(
+            backgroundColor: Colors.transparent,
+            child: BangumiBindingSheet(bangumiStore: _FakeBangumiStore()),
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    final visibilityBtn = find.byIcon(Icons.visibility_rounded);
-    expect(visibilityBtn, findsOneWidget);
-    await tester.tap(visibilityBtn);
-    await tester.pumpAndSettle();
+      final visibilityBtn = find.byIcon(Icons.visibility_rounded);
+      expect(visibilityBtn, findsOneWidget);
+      await tester.tap(visibilityBtn);
+      await tester.pumpAndSettle();
 
-    await _verifyCaretAndDragSelection(
-      tester,
-      find.byType(TextField).first,
-      sampleText: 'bgm_token_1234567890abcdef',
-    );
-  });
+      await _verifyCaretAndDragSelection(
+        tester,
+        find.byType(TextField).first,
+        sampleText: 'bgm_token_1234567890abcdef',
+      );
+    },
+  );
 
-  testWidgets('IdentifyDialog text inputs support mouse caret placement and drag selection', (tester) async {
-    final account = AuthenticatedServer(
-      server: DiscoveredServer(
-        kind: ServerKind.jellyfin,
-        name: 'Living Room',
-        version: '10.11.6',
-        serverId: 'server-id',
-        apiBaseUri: Uri.parse('http://192.168.1.20:8096'),
-      ),
-      userId: 'user-id',
-      userName: 'tester',
-      deviceId: 'device-id',
-      accessToken: 'token',
-    );
-    const item = MediaItem(
-      id: 'movie-1',
-      name: 'Inception',
-      kind: MediaItemKind.movie,
-      productionYear: 2010,
-    );
+  testWidgets(
+    'IdentifyDialog text inputs support mouse caret placement and drag selection',
+    (tester) async {
+      final account = AuthenticatedServer(
+        server: DiscoveredServer(
+          kind: ServerKind.jellyfin,
+          name: 'Living Room',
+          version: '10.11.6',
+          serverId: 'server-id',
+          apiBaseUri: Uri.parse('http://192.168.1.20:8096'),
+        ),
+        userId: 'user-id',
+        userName: 'tester',
+        deviceId: 'device-id',
+        accessToken: 'token',
+      );
+      const item = MediaItem(
+        id: 'movie-1',
+        name: 'Inception',
+        kind: MediaItemKind.movie,
+        productionYear: 2010,
+      );
 
-    await tester.pumpWidget(
-      _wrapWithAppShell(
-        IdentifyDialog(account: account, item: item),
-      ),
-    );
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        _wrapWithAppShell(IdentifyDialog(account: account, item: item)),
+      );
+      await tester.pumpAndSettle();
 
-    await _verifyCaretAndDragSelection(
-      tester,
-      find.byType(TextField).first,
-      sampleText: 'Interstellar Extended Cut',
-    );
-  });
+      await _verifyCaretAndDragSelection(
+        tester,
+        find.byType(TextField).first,
+        sampleText: 'Interstellar Extended Cut',
+      );
+    },
+  );
 }

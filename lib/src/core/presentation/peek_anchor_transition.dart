@@ -1,6 +1,6 @@
 import 'dart:ui' as ui;
 
-import 'package:embyplayer/src/app/theme.dart';
+import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/core/presentation/peek_spring.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -96,10 +96,7 @@ class PeekFlightSourceHider extends StatelessWidget {
             if (opacity >= 0.999) {
               return slotChild!;
             }
-            return Opacity(
-              opacity: opacity.clamp(0.0, 1.0),
-              child: slotChild!,
-            );
+            return Opacity(opacity: opacity.clamp(0.0, 1.0), child: slotChild!);
           },
           child: content,
         );
@@ -463,8 +460,7 @@ class _PeekAnchorMorphTransitionState extends State<PeekAnchorMorphTransition> {
     final raw = widget.animation.value;
     final isReverse = widget.animation.status == AnimationStatus.reverse;
     final scrolledOut = _computeReverseScrolledOut();
-    final flying =
-        raw < PeekAnchorMorphTransition.handOffStart && !scrolledOut;
+    final flying = raw < PeekAnchorMorphTransition.handOffStart && !scrolledOut;
     if (_flying.value != flying) _flying.value = flying;
 
     // The pressed card stays hidden while the route transition is in progress,

@@ -1,7 +1,7 @@
 import 'package:embyplayer/src/features/people/data/actor_favorites_store.dart';
 import 'package:embyplayer/src/features/people/domain/actor_favorite.dart';
 import 'package:embyplayer/src/features/people/presentation/actor_favorites_provider.dart';
-import 'package:embyplayer/src/features/servers/domain/media_item.dart';
+import 'package:embyplayer/src/core/domain/media_item.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 

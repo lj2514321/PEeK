@@ -6,8 +6,8 @@ import 'package:embyplayer/src/core/storage/search_history_store.dart';
 import 'package:embyplayer/src/core/storage/secure_token_store.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-// Export application-level service providers for backward compatibility
-export 'package:embyplayer/src/app/app_providers.dart';
+// Shared transport-level providers. Application composition lives in
+// src/app/app_providers.dart — core must not depend on any feature.
 export 'package:embyplayer/src/core/network/server_connectivity_coordinator.dart';
 
 final sessionExpiryProvider = Provider<SessionExpiryCoordinator>((ref) {

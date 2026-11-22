@@ -2,8 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:embyplayer/src/app/peek_detail_prewarm.dart';
-import 'package:embyplayer/src/app/theme.dart';
+import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/core/presentation/peek_anchor_transition.dart';
 import 'package:embyplayer/src/core/presentation/peek_cascading_sheet.dart';
 import 'package:embyplayer/src/core/presentation/peek_spring.dart';
@@ -36,6 +35,10 @@ abstract final class PeekMotionOrigin {
 
   /// Pointer event id that claimed the last card tap.
   static int? _activeCardPointer;
+
+  /// Optional interaction hook invoked before recording a new tap origin.
+  /// Registered by the app layer to pause background prewarm work cleanly.
+  static VoidCallback? onInteractionStart;
 
   /// How long a recorded rect stays usable. Kept long enough so opening a
   /// right-click context menu on a card and choosing "查看详情" still morphs
@@ -146,7 +149,7 @@ abstract final class PeekMotionOrigin {
         _lastTapRect != null) {
       return;
     }
-    PeekDetailPrewarm.cancelAll();
+    onInteractionStart?.call();
     _activeCardPointer = pointer;
     recordTapAlignment(context, globalPosition, pointer: pointer);
     final size = MediaQuery.maybeSizeOf(context);
@@ -463,15 +466,20 @@ class _PeekStaggeredGridItemState extends State<PeekStaggeredGridItem>
     final leadInMs = tabReplay ? 45 : (fromInit ? 30 : 0);
     final int delayMs;
     if (widget.horizontal) {
-      delayMs = leadInMs +
+      delayMs =
+          leadInMs +
           (batchIndex.clamp(0, 13) * (cascadeSwitch ? 22 : 44)).clamp(0, 320);
     } else {
       final row = batchIndex ~/ cols;
       final col = batchIndex % cols;
       final rowDelay = cascadeSwitch ? 22 : 48;
       final colDelay = cascadeSwitch ? 14 : 32;
-      delayMs = leadInMs +
-          ((row * rowDelay) + (col * colDelay)).clamp(0, cascadeSwitch ? 160 : 380);
+      delayMs =
+          leadInMs +
+          ((row * rowDelay) + (col * colDelay)).clamp(
+            0,
+            cascadeSwitch ? 160 : 380,
+          );
     }
 
     // Start the stagger timer only after the synchronous layout/paint frame
@@ -814,8 +822,8 @@ class PeekSpatialPageRoute<T> extends PageRouteBuilder<T> {
     Widget? sharedPoster,
     Widget? sourceArtwork,
     bool forceTransitionInTest = false,
-    super.transitionDuration = const Duration(milliseconds: 360),
-    super.reverseTransitionDuration = const Duration(milliseconds: 260),
+    super.transitionDuration = AppMotion.spatial,
+    super.reverseTransitionDuration = AppMotion.spatialReverse,
   }) : super(
          pageBuilder: (context, animation, secondaryAnimation) =>
              builder(context),
@@ -1296,7 +1304,8 @@ class _PeekGlassStageTransitionState extends State<_PeekGlassStageTransition> {
               return child!;
             }
 
-            final isReverse = widget.animation.status == AnimationStatus.reverse;
+            final isReverse =
+                widget.animation.status == AnimationStatus.reverse;
             final t = _enterCurved.value;
             final fade = _fadeCurved.value.clamp(0.0, 1.0);
 
@@ -1339,8 +1348,7 @@ class _PeekGlassStageTransitionState extends State<_PeekGlassStageTransition> {
                       ),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(radius),
-                        clipBehavior:
-                            radius < 0.5 ? Clip.none : Clip.antiAlias,
+                        clipBehavior: radius < 0.5 ? Clip.none : Clip.antiAlias,
                         child: Stack(
                           fit: StackFit.expand,
                           children: [

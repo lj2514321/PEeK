@@ -1,5 +1,6 @@
+import 'package:embyplayer/src/core/domain/media_item.dart';
+import 'package:embyplayer/src/core/utils/media_formatters.dart';
 import 'package:embyplayer/src/features/dedupe/domain/duplicate_media_group.dart';
-import 'package:embyplayer/src/features/servers/domain/media_item.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 final duplicateDetectorServiceProvider = Provider<DuplicateDetectorService>((
@@ -61,39 +62,23 @@ class DuplicateDetectorService {
   /// Calculates a quality evaluation score and metrics for a given media item.
   MediaQualityMetrics calculateQualityMetrics(MediaItem item) {
     final title = item.name.toLowerCase();
-    final width = item.width ?? 0;
-    final height = item.height ?? 0;
     final codec = (item.videoCodec ?? '').toUpperCase();
     final size = item.fileSize;
 
-    // Resolution detection
-    final is4K =
-        width >= 3840 ||
-        height >= 2160 ||
-        title.contains('4k') ||
-        title.contains('2160');
-    final is1080p =
-        !is4K && (width >= 1920 || height >= 1080 || title.contains('1080'));
-    final is720p =
-        !is4K &&
-        !is1080p &&
-        (width >= 1280 || height >= 720 || title.contains('720'));
+    // Resolution detection (shared classifier across core and dedupe)
+    final tier = classifyMediaResolution(
+      width: item.width,
+      height: item.height,
+      titleHint: item.name,
+    );
+    final is4K = tier == MediaResolutionTier.uhd4k;
 
-    String resolutionLabel;
-    int resScore;
-    if (is4K) {
-      resolutionLabel = '4K UHD';
-      resScore = 100;
-    } else if (is1080p) {
-      resolutionLabel = '1080p FHD';
-      resScore = 70;
-    } else if (is720p) {
-      resolutionLabel = '720p HD';
-      resScore = 40;
-    } else {
-      resolutionLabel = '标清';
-      resScore = 20;
-    }
+    final (resolutionLabel, resScore) = switch (tier) {
+      MediaResolutionTier.uhd4k => ('4K UHD', 100),
+      MediaResolutionTier.fhd1080p => ('1080p FHD', 70),
+      MediaResolutionTier.hd720p => ('720p HD', 40),
+      MediaResolutionTier.sd || null => ('标清', 20),
+    };
 
     // HDR detection
     final isHDR =

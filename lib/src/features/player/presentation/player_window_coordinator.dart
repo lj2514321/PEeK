@@ -26,23 +26,50 @@ final playerWindowCoordinatorProvider = Provider<PlayerWindowCoordinator>((
 });
 
 class PlayerWindowCoordinator {
-  PlayerWindowCoordinator(this.ref) {
+  PlayerWindowCoordinator(
+    this.ref, {
+    this._isWindowsOverride,
+    Future<WindowController> Function(WindowConfiguration config)?
+    windowCreator,
+    Future<void> Function(WindowController controller)? windowShower,
+    this._channelInvoker,
+    this._registerChannel = true,
+  }) : _windowCreator = windowCreator ?? WindowController.create,
+       _windowShower = windowShower ?? _defaultShowWindow {
     _initChannel();
   }
 
+  static Future<void> _defaultShowWindow(WindowController controller) =>
+      controller.show();
+
   final Ref ref;
+  final bool? _isWindowsOverride;
+  final Future<WindowController> Function(WindowConfiguration config)
+  _windowCreator;
+  final Future<void> Function(WindowController controller) _windowShower;
+  final Future<dynamic> Function(String method, [dynamic arguments])?
+  _channelInvoker;
+  final bool _registerChannel;
   WindowController? _playerWindow;
   final WindowMethodChannel _channel = const WindowMethodChannel(
     PlayerWindowProtocol.channelName,
     mode: ChannelMode.bidirectional,
   );
 
+  bool get _isWindows => _isWindowsOverride ?? (!kIsWeb && Platform.isWindows);
+
   bool get hasActivePlayerWindow => _playerWindow != null;
 
   void _initChannel() {
-    if (!kIsWeb && Platform.isWindows) {
+    if (_registerChannel && _isWindows) {
       _channel.setMethodCallHandler(_handlePlayerMethodCall);
     }
+  }
+
+  Future<dynamic> _invokeChannel(String method, [dynamic arguments]) {
+    final custom = _channelInvoker;
+    if (custom != null) return custom(method, arguments);
+    return _channel.invokeMethod(method, arguments);
   }
 
   Future<dynamic> _handlePlayerMethodCall(MethodCall call) async {
@@ -179,7 +206,7 @@ class PlayerWindowCoordinator {
   /// in-window `PlaybackPage` was unreachable and pressing Play could do nothing
   /// at all.
   Future<bool> openOrSwitch(PlayerWindowPayload payload) async {
-    if (kIsWeb || !Platform.isWindows) return false;
+    if (!_isWindows) return false;
 
     final global = ref.read(globalPlaybackCoordinatorProvider.notifier);
     global.registerWindowPlayback(
@@ -201,11 +228,11 @@ class PlayerWindowCoordinator {
     }
 
     try {
-      await _channel.invokeMethod(
+      await _invokeChannel(
         PlayerWindowProtocol.methodSwitchMedia,
         payload.toJson(),
       );
-      await _playerWindow!.show();
+      await _windowShower(_playerWindow!);
       return true;
     } catch (e) {
       debugPrint('[PlayerWindowCoordinator] Failed to switch media: $e');
@@ -218,11 +245,11 @@ class PlayerWindowCoordinator {
 
   Future<bool> _createWindow(PlayerWindowPayload payload) async {
     try {
-      final controller = await WindowController.create(
+      final controller = await _windowCreator(
         WindowConfiguration(arguments: jsonEncode(payload.toJson())),
       );
       _playerWindow = controller;
-      await controller.show();
+      await _windowShower(controller);
       return true;
     } catch (e) {
       debugPrint('[PlayerWindowCoordinator] Failed to create window: $e');
@@ -234,8 +261,8 @@ class PlayerWindowCoordinator {
   Future<void> focusWindow() async {
     if (_playerWindow != null) {
       try {
-        await _playerWindow!.show();
-        await _channel.invokeMethod(PlayerWindowProtocol.methodFocus);
+        await _windowShower(_playerWindow!);
+        await _invokeChannel(PlayerWindowProtocol.methodFocus);
       } catch (_) {}
     }
   }
@@ -243,7 +270,7 @@ class PlayerWindowCoordinator {
   Future<void> pause() async {
     if (_playerWindow != null) {
       try {
-        await _channel.invokeMethod(PlayerWindowProtocol.methodPause);
+        await _invokeChannel(PlayerWindowProtocol.methodPause);
       } catch (_) {}
     }
   }
@@ -251,7 +278,7 @@ class PlayerWindowCoordinator {
   Future<void> resume() async {
     if (_playerWindow != null) {
       try {
-        await _channel.invokeMethod(PlayerWindowProtocol.methodResume);
+        await _invokeChannel(PlayerWindowProtocol.methodResume);
       } catch (_) {}
     }
   }
@@ -259,7 +286,7 @@ class PlayerWindowCoordinator {
   Future<void> closeWindow() async {
     if (_playerWindow != null) {
       try {
-        await _channel.invokeMethod(PlayerWindowProtocol.methodClose);
+        await _invokeChannel(PlayerWindowProtocol.methodClose);
       } catch (_) {}
       _playerWindow = null;
     }
@@ -267,11 +294,13 @@ class PlayerWindowCoordinator {
   }
 
   void dispose() {
-    if (!kIsWeb && Platform.isWindows) {
+    if (_isWindows) {
       if (_playerWindow != null) {
         unawaited(closeWindow());
       }
-      _channel.setMethodCallHandler(null);
+      if (_registerChannel) {
+        _channel.setMethodCallHandler(null);
+      }
     }
   }
 }

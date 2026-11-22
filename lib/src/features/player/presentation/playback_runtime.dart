@@ -1,7 +1,7 @@
 import 'dart:io';
 
-import 'package:embyplayer/src/features/player/domain/playback_plan.dart';
-import 'package:embyplayer/src/features/player/domain/playback_settings.dart';
+import 'package:embyplayer/src/core/domain/playback_plan.dart';
+import 'package:embyplayer/src/core/domain/playback_settings.dart';
 import 'package:flutter/widgets.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';

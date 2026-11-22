@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:embyplayer/src/app/theme.dart';
+import 'package:embyplayer/src/app/app_providers.dart';
 import 'package:embyplayer/src/core/network/network_providers.dart';
 import 'package:embyplayer/src/core/storage/search_history_store.dart';
 import 'package:embyplayer/src/features/details/presentation/media_detail_page.dart';
@@ -8,8 +9,8 @@ import 'package:embyplayer/src/features/people/presentation/actor_favorites_prov
 import 'package:embyplayer/src/features/people/presentation/person_works_page.dart';
 import 'package:embyplayer/src/features/search/presentation/top_search_bar.dart';
 import 'package:embyplayer/src/features/servers/data/media_library_service.dart';
-import 'package:embyplayer/src/features/servers/domain/media_item.dart';
-import 'package:embyplayer/src/features/servers/domain/server.dart';
+import 'package:embyplayer/src/core/domain/media_item.dart';
+import 'package:embyplayer/src/core/domain/server.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

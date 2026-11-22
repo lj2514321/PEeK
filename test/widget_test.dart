@@ -1,7 +1,8 @@
 import 'package:embyplayer/src/app/app.dart';
-import 'package:embyplayer/src/core/network/network_providers.dart';
+import 'package:embyplayer/src/app/app_providers.dart';
+import 'package:embyplayer/src/core/presentation/peek_glass_dialog.dart';
 import 'package:embyplayer/src/features/player/data/playback_settings_store.dart';
-import 'package:embyplayer/src/features/player/domain/playback_settings.dart';
+import 'package:embyplayer/src/core/domain/playback_settings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -41,7 +42,7 @@ void main() {
     await tester.tap(find.text('添加媒体服务器'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.byType(PeekGlassDialog), findsOneWidget);
     expect(find.text('步骤 1 / 2'), findsOneWidget);
     expect(find.text('服务器地址'), findsOneWidget);
     expect(find.text('检测并继续'), findsOneWidget);

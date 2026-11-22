@@ -1,8 +1,7 @@
 import 'package:embyplayer/src/app/theme.dart';
-import 'package:embyplayer/src/features/download/data/download_manager_service.dart';
-import 'package:embyplayer/src/features/local_library/domain/local_media_library.dart';
-import 'package:embyplayer/src/features/player/domain/playback_settings.dart';
-import 'package:embyplayer/src/features/servers/domain/server.dart';
+import 'package:embyplayer/src/core/domain/local_media_library.dart';
+import 'package:embyplayer/src/core/domain/playback_settings.dart';
+import 'package:embyplayer/src/core/domain/server.dart';
 import 'package:embyplayer/src/features/servers/presentation/server_accounts_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -56,24 +55,10 @@ void main() {
       String? switchedProfileId;
       final state = _state();
 
-      // Seed an active downloading task in DownloadManagerService
-      final mockTask = DownloadTaskItem(
-        id: 'active-task-1',
-        itemId: 'item-1',
-        title: '测试下载视频',
-        status: DownloadTaskStatus.downloading,
-        url: 'http://test/file.mp4',
-        savePath: 'file.mp4',
-        createdAt: DateTime.now(),
-      );
-      DownloadManagerService.instance.tasksNotifier.value = [mockTask];
-      addTearDown(() {
-        DownloadManagerService.instance.tasksNotifier.value = [];
-      });
-
       await tester.pumpWidget(
         _app(
           state: state,
+          activeDownloadCount: 1,
           onSwitch: (entry) async => switchedProfileId = entry.profile.id,
         ),
       );
@@ -234,6 +219,7 @@ Widget _app({
   ValueChanged<double>? onLongPressSpeedChanged,
   List<LocalMediaLibrary> localLibraries = const [],
   Future<void> Function(LocalMediaLibrary)? onRemoveLocalLibrary,
+  int activeDownloadCount = 0,
 }) {
   return MaterialApp(
     theme: AppTheme.dark(),
@@ -252,6 +238,7 @@ Widget _app({
         onLongPressSpeedChanged: onLongPressSpeedChanged,
         localLibraries: localLibraries,
         onRemoveLocalLibrary: onRemoveLocalLibrary,
+        activeDownloadCount: () => activeDownloadCount,
       ),
     ),
   );

@@ -1,5 +1,4 @@
-import 'package:embyplayer/src/app/peek_detail_prewarm.dart';
-import 'package:embyplayer/src/app/theme.dart';
+import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/core/domain/media_item.dart';
 import 'package:embyplayer/src/core/presentation/peek_3d_card.dart';
 import 'package:embyplayer/src/core/presentation/peek_context_menu.dart';
@@ -98,6 +97,10 @@ class PeekMediaPosterCard extends StatelessWidget {
     this.bottomLeftOverlay,
   });
 
+  /// Optional hover-intent prewarm hook registered by the app layer so
+  /// core presentation widgets stay decoupled from feature detail pages.
+  static void Function(BuildContext context, MediaItem item)? onSchedulePrewarm;
+
   final MediaItem item;
   final Widget artwork;
   final String semanticLabel;
@@ -127,8 +130,7 @@ class PeekMediaPosterCard extends StatelessWidget {
           Expanded(
             child: Peek3DCard(
               onTap: onTap,
-              onHoverIntent: () =>
-                  PeekDetailPrewarm.schedule(context, item: item),
+              onHoverIntent: () => onSchedulePrewarm?.call(context, item),
               borderRadius: AppRadius.card,
               child: Material(
                 key: cardKey,

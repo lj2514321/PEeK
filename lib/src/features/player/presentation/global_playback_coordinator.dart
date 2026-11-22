@@ -6,18 +6,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:embyplayer/src/app/app.dart';
-import 'package:embyplayer/src/app/theme.dart';
-import 'package:embyplayer/src/core/network/network_providers.dart';
+import 'package:embyplayer/src/core/presentation/app_theme.dart';
+import 'package:embyplayer/src/app/app_providers.dart';
 import 'package:embyplayer/src/core/presentation/peek_motion.dart';
 import 'package:embyplayer/src/features/analytics/data/viewing_history_store.dart';
-import 'package:embyplayer/src/features/player/domain/playback_plan.dart';
+import 'package:embyplayer/src/core/domain/playback_plan.dart';
 import 'package:embyplayer/src/features/player/domain/playback_queue.dart';
 import 'package:embyplayer/src/features/player/domain/player_window_payload.dart';
 import 'package:embyplayer/src/features/player/presentation/playback_page.dart';
 import 'package:embyplayer/src/features/player/presentation/playback_runtime.dart';
 import 'package:embyplayer/src/features/player/presentation/player_window_coordinator.dart';
-import 'package:embyplayer/src/features/servers/domain/media_item.dart';
-import 'package:embyplayer/src/features/servers/domain/server.dart';
+import 'package:embyplayer/src/core/domain/media_item.dart';
+import 'package:embyplayer/src/core/domain/server.dart';
 
 enum PlaybackPresentationMode { hidden, mini, full, window }
 

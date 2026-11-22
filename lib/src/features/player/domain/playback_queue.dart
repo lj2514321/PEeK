@@ -1,4 +1,4 @@
-import 'package:embyplayer/src/features/servers/domain/media_item.dart';
+import 'package:embyplayer/src/core/domain/media_item.dart';
 
 class PlaybackQueue {
   const PlaybackQueue({required this.items, required this.currentIndex})

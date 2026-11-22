@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:embyplayer/src/app/glass.dart';
-import 'package:embyplayer/src/app/theme.dart';
+import 'package:embyplayer/src/core/presentation/app_glass.dart';
+import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:screen_brightness/screen_brightness.dart';

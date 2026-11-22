@@ -1,7 +1,9 @@
 import 'dart:async';
 
-import 'package:embyplayer/src/app/theme.dart';
+import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/core/domain/media_item.dart';
+import 'package:embyplayer/src/core/presentation/peek_media_poster_card.dart';
+import 'package:embyplayer/src/core/presentation/peek_motion.dart';
 import 'package:embyplayer/src/features/details/presentation/detail_hero_layout.dart';
 import 'package:flutter/material.dart';
 
@@ -46,6 +48,18 @@ abstract final class PeekDetailPrewarm {
   /// through. An idle gate was tried first and does not work —
   /// `transientCallbackCount` is already 0 inside a post-frame callback.
   static const Duration _dwellDuration = Duration(milliseconds: 400);
+
+  static bool _hooksRegistered = false;
+
+  /// Binds app-level detail prewarm hooks to core presentation primitives.
+  static void ensureHooksRegistered() {
+    if (_hooksRegistered) return;
+    _hooksRegistered = true;
+    PeekMotionOrigin.onInteractionStart = cancelAll;
+    PeekMediaPosterCard.onSchedulePrewarm = (context, item) {
+      schedule(context, item: item);
+    };
+  }
 
   static bool get isWarming => _inFlight != null;
 

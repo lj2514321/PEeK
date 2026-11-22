@@ -1,5 +1,9 @@
 import 'package:dio/dio.dart';
+import 'package:embyplayer/src/app/theme.dart';
+import 'package:embyplayer/src/features/auth/data/quick_connect_service.dart';
+import 'package:embyplayer/src/features/auth/presentation/quick_connect_dialog.dart';
 import 'package:embyplayer/src/features/servers/data/media_library_service.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -59,7 +63,7 @@ void main() {
         ),
       );
 
-    final service = MediaLibraryService(dio);
+    final service = QuickConnectService(dio);
     final state = await service.checkQuickConnectState(serverUri, 'secret-xyz');
 
     expect(request?.method, 'GET');
@@ -70,4 +74,37 @@ void main() {
     expect(state?.userId, 'user-quick');
     expect(state?.userName, 'QuickUser');
   });
+
+  testWidgets('QuickConnectDialog works with standalone QuickConnectClient', (
+    tester,
+  ) async {
+    final client = _FakeQuickConnectClient();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: Scaffold(
+          body: QuickConnectDialog(serverUri: serverUri, service: client),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('987654'), findsOneWidget);
+    expect(find.text('等待客户端授权中...'), findsOneWidget);
+  });
+}
+
+class _FakeQuickConnectClient implements QuickConnectClient {
+  @override
+  Future<QuickConnectInitResult?> initiateQuickConnect(Uri serverUri) async {
+    return const QuickConnectInitResult(code: '987654', secret: 'sec-1');
+  }
+
+  @override
+  Future<QuickConnectStateResult?> checkQuickConnectState(
+    Uri serverUri,
+    String secret,
+  ) async {
+    return const QuickConnectStateResult(authenticated: false);
+  }
 }

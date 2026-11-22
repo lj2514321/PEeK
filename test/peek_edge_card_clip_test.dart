@@ -241,12 +241,30 @@ void main() {
                     return PeekAnchorMorphTransition(
                       animation: controller,
                       secondaryAnimation: kAlwaysDismissedAnimation,
-                      originRect: const Rect.fromLTWH(800, 300, 280, 160), // Wide 16:9 still
-                      originClipFractions: const EdgeInsets.only(right: 0.30), // 30% clipped on right
+                      originRect: const Rect.fromLTWH(
+                        800,
+                        300,
+                        280,
+                        160,
+                      ), // Wide 16:9 still
+                      originClipFractions: const EdgeInsets.only(
+                        right: 0.30,
+                      ), // 30% clipped on right
                       originCardToken: 'cw-edge-token',
-                      destination: (size) => const Rect.fromLTWH(50, 100, 200, 300), // 2:3 portrait
-                      poster: Container(key: const ValueKey('dest-poster'), color: Colors.blue),
-                      source: Container(key: const ValueKey('source-still'), color: Colors.amber),
+                      destination: (size) => const Rect.fromLTWH(
+                        50,
+                        100,
+                        200,
+                        300,
+                      ), // 2:3 portrait
+                      poster: Container(
+                        key: const ValueKey('dest-poster'),
+                        color: Colors.blue,
+                      ),
+                      source: Container(
+                        key: const ValueKey('source-still'),
+                        color: Colors.amber,
+                      ),
                       child: const Scaffold(body: Text('CW Detail Page')),
                     );
                   },

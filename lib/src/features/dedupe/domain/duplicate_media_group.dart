@@ -1,4 +1,5 @@
-import 'package:embyplayer/src/features/servers/domain/media_item.dart';
+import 'package:embyplayer/src/core/domain/media_item.dart';
+import 'package:embyplayer/src/core/utils/media_formatters.dart';
 
 enum DuplicateMatchReason {
   providerId,
@@ -56,17 +57,14 @@ class MediaQualityMetrics {
   final int qualityScore;
   final List<String> advantageTags;
 
-  String get formattedFileSize {
-    final size = fileSize;
-    if (size == null || size <= 0) return '未知体积';
-    if (size >= 1024 * 1024 * 1024) {
-      return '${(size / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB';
-    }
-    if (size >= 1024 * 1024) {
-      return '${(size / (1024 * 1024)).toStringAsFixed(0)} MB';
-    }
-    return '${(size / 1024).toStringAsFixed(0)} KB';
-  }
+  String get formattedFileSize => formatByteSize(
+    fileSize,
+    emptyLabel: '未知体积',
+    gbDecimals: 1,
+    mbDecimals: 0,
+    kbDecimals: 0,
+    includeBytesUnit: false,
+  );
 }
 
 class DuplicateGroupItem {

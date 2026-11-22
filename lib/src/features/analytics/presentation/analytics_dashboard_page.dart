@@ -1,5 +1,5 @@
-import 'package:embyplayer/src/app/glass.dart';
-import 'package:embyplayer/src/app/theme.dart';
+import 'package:embyplayer/src/core/presentation/app_glass.dart';
+import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/core/presentation/peek_page_header.dart';
 import 'package:embyplayer/src/core/presentation/peek_smooth_scroll.dart';
 import 'package:embyplayer/src/features/analytics/data/viewing_history_store.dart';
@@ -84,193 +84,217 @@ class _AnalyticsDashboardPageState extends State<AnalyticsDashboardPage> {
                   leadingIcon: Icons.analytics_rounded,
                 ),
                 const SizedBox(height: 24),
-                // Summary Cards
-                Row(
-                  children: [
-                    _StatCard(
-                      title: '累计观影时长',
-                      value: '$totalHours 小时',
-                      icon: Icons.timer_rounded,
-                      color: AppColors.spotlight,
+                if (_records.isEmpty)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(24),
+                    decoration: AppGlass.decoration(
+                      radius: AppRadius.stage,
+                      elevated: true,
                     ),
-                    const SizedBox(width: 16),
-                    _StatCard(
-                      title: '观影总场次',
-                      value: '${_records.length} 部/集',
-                      icon: Icons.movie_rounded,
-                      color: AppColors.cyan,
-                    ),
-                    const SizedBox(width: 16),
-                    _StatCard(
-                      title: '日均观影',
-                      value: '$avgDaily 分钟',
-                      icon: Icons.auto_graph_rounded,
-                      color: AppColors.violet,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 28),
-                // Bar Chart Section
-                Container(
-                  padding: const EdgeInsets.all(24),
-                  decoration: AppGlass.decoration(radius: AppRadius.stage, elevated: true),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        '近 7 日每日观影时长 (分钟)',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.white,
-                        ),
+                    child: const Text(
+                      '还没有观影记录。播放任意影片后，这里会自动生成最近 7 天的统计。',
+                      style: TextStyle(
+                        color: AppColors.textTertiary,
+                        fontSize: 14,
                       ),
-                      const SizedBox(height: 24),
-                      SizedBox(
-                        height: 220,
-                        child: BarChart(
-                          BarChartData(
-                            borderData: FlBorderData(show: false),
-                            gridData: FlGridData(
-                              show: true,
-                              drawVerticalLine: false,
-                              getDrawingHorizontalLine: (val) => FlLine(
-                                color: Colors.white.withValues(alpha: 0.08),
-                                strokeWidth: 1,
-                              ),
-                            ),
-                            titlesData: FlTitlesData(
-                              leftTitles: const AxisTitles(
-                                sideTitles: SideTitles(showTitles: false),
-                              ),
-                              topTitles: const AxisTitles(
-                                sideTitles: SideTitles(showTitles: false),
-                              ),
-                              rightTitles: const AxisTitles(
-                                sideTitles: SideTitles(showTitles: false),
-                              ),
-                              bottomTitles: AxisTitles(
-                                sideTitles: SideTitles(
-                                  showTitles: true,
-                                  getTitlesWidget: (value, meta) {
-                                    final idx = value.toInt();
-                                    if (idx >= 0 && idx < _records.length) {
-                                      final date = _records[idx].dateString;
-                                      final parts = date.split('-');
-                                      final label = parts.length > 2
-                                          ? '${parts[1]}/${parts[2]}'
-                                          : date;
-                                      return Padding(
-                                        padding: const EdgeInsets.only(
-                                          top: 8.0,
-                                        ),
-                                        child: Text(
-                                          label,
-                                          style: const TextStyle(
-                                            color: AppColors.textTertiary,
-                                            fontSize: 11,
-                                          ),
-                                        ),
-                                      );
-                                    }
-                                    return const SizedBox.shrink();
-                                  },
+                    ),
+                  )
+                else ...[
+                  // Summary Cards
+                  Row(
+                    children: [
+                      _StatCard(
+                        title: '累计观影时长',
+                        value: '$totalHours 小时',
+                        icon: Icons.timer_rounded,
+                        color: AppColors.spotlight,
+                      ),
+                      const SizedBox(width: 16),
+                      _StatCard(
+                        title: '观影总场次',
+                        value: '${_records.length} 部/集',
+                        icon: Icons.movie_rounded,
+                        color: AppColors.cyan,
+                      ),
+                      const SizedBox(width: 16),
+                      _StatCard(
+                        title: '日均观影',
+                        value: '$avgDaily 分钟',
+                        icon: Icons.auto_graph_rounded,
+                        color: AppColors.violet,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 28),
+                  // Bar Chart Section
+                  Container(
+                    padding: const EdgeInsets.all(24),
+                    decoration: AppGlass.decoration(
+                      radius: AppRadius.stage,
+                      elevated: true,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          '近 7 日每日观影时长 (分钟)',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+                        SizedBox(
+                          height: 220,
+                          child: BarChart(
+                            BarChartData(
+                              borderData: FlBorderData(show: false),
+                              gridData: FlGridData(
+                                show: true,
+                                drawVerticalLine: false,
+                                getDrawingHorizontalLine: (val) => FlLine(
+                                  color: Colors.white.withValues(alpha: 0.08),
+                                  strokeWidth: 1,
                                 ),
                               ),
+                              titlesData: FlTitlesData(
+                                leftTitles: const AxisTitles(
+                                  sideTitles: SideTitles(showTitles: false),
+                                ),
+                                topTitles: const AxisTitles(
+                                  sideTitles: SideTitles(showTitles: false),
+                                ),
+                                rightTitles: const AxisTitles(
+                                  sideTitles: SideTitles(showTitles: false),
+                                ),
+                                bottomTitles: AxisTitles(
+                                  sideTitles: SideTitles(
+                                    showTitles: true,
+                                    getTitlesWidget: (value, meta) {
+                                      final idx = value.toInt();
+                                      if (idx >= 0 && idx < _records.length) {
+                                        final date = _records[idx].dateString;
+                                        final parts = date.split('-');
+                                        final label = parts.length > 2
+                                            ? '${parts[1]}/${parts[2]}'
+                                            : date;
+                                        return Padding(
+                                          padding: const EdgeInsets.only(
+                                            top: 8.0,
+                                          ),
+                                          child: Text(
+                                            label,
+                                            style: const TextStyle(
+                                              color: AppColors.textTertiary,
+                                              fontSize: 11,
+                                            ),
+                                          ),
+                                        );
+                                      }
+                                      return const SizedBox.shrink();
+                                    },
+                                  ),
+                                ),
+                              ),
+                              barGroups: [
+                                for (var i = 0; i < _records.length; i++)
+                                  BarChartGroupData(
+                                    x: i,
+                                    barRods: [
+                                      BarChartRodData(
+                                        toY: _records[i].minutes.toDouble(),
+                                        color: AppColors.spotlight,
+                                        width: 18,
+                                        borderRadius: AppRadius.borderMicro,
+                                      ),
+                                    ],
+                                  ),
+                              ],
                             ),
-                            barGroups: [
-                              for (var i = 0; i < _records.length; i++)
-                                BarChartGroupData(
-                                  x: i,
-                                  barRods: [
-                                    BarChartRodData(
-                                      toY: _records[i].minutes.toDouble(),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 28),
+                  // Pie Chart Section
+                  Container(
+                    padding: const EdgeInsets.all(24),
+                    decoration: AppGlass.decoration(
+                      radius: AppRadius.stage,
+                      elevated: true,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          '媒体类型分布占比',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        Row(
+                          children: [
+                            SizedBox(
+                              height: 180,
+                              width: 180,
+                              child: PieChart(
+                                PieChartData(
+                                  sectionsSpace: 4,
+                                  centerSpaceRadius: 42,
+                                  sections: [
+                                    PieChartSectionData(
+                                      value: movieCount.toDouble(),
+                                      title: '电影',
                                       color: AppColors.spotlight,
-                                      width: 18,
-                                      borderRadius: AppRadius.borderMicro,
+                                      radius: 40,
+                                      titleStyle: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        color: Colors.black,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                    PieChartSectionData(
+                                      value: seriesCount.toDouble(),
+                                      title: '剧集',
+                                      color: AppColors.cyan,
+                                      radius: 40,
+                                      titleStyle: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        color: Colors.black,
+                                        fontSize: 13,
+                                      ),
                                     ),
                                   ],
                                 ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 28),
-                // Pie Chart Section
-                Container(
-                  padding: const EdgeInsets.all(24),
-                  decoration: AppGlass.decoration(radius: AppRadius.stage, elevated: true),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        '媒体类型分布占比',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.white,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      Row(
-                        children: [
-                          SizedBox(
-                            height: 180,
-                            width: 180,
-                            child: PieChart(
-                              PieChartData(
-                                sectionsSpace: 4,
-                                centerSpaceRadius: 42,
-                                sections: [
-                                  PieChartSectionData(
-                                    value: movieCount.toDouble(),
-                                    title: '电影',
-                                    color: AppColors.spotlight,
-                                    radius: 40,
-                                    titleStyle: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      color: Colors.black,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                  PieChartSectionData(
-                                    value: seriesCount.toDouble(),
-                                    title: '剧集',
-                                    color: AppColors.cyan,
-                                    radius: 40,
-                                    titleStyle: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      color: Colors.black,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                ],
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 32),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _LegendItem(
-                                color: AppColors.spotlight,
-                                label: '电影 ($movieCount 部)',
-                              ),
-                              const SizedBox(height: 12),
-                              _LegendItem(
-                                color: AppColors.cyan,
-                                label: '剧集 ($seriesCount 集)',
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ],
+                            const SizedBox(width: 32),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _LegendItem(
+                                  color: AppColors.spotlight,
+                                  label: '电影 ($movieCount 部)',
+                                ),
+                                const SizedBox(height: 12),
+                                _LegendItem(
+                                  color: AppColors.cyan,
+                                  label: '剧集 ($seriesCount 集)',
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ),
@@ -298,7 +322,10 @@ class _StatCard extends StatelessWidget {
     return Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-        decoration: AppGlass.decoration(radius: AppRadius.stage, elevated: true),
+        decoration: AppGlass.decoration(
+          radius: AppRadius.stage,
+          elevated: true,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

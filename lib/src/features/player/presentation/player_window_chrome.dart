@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
 
-import 'package:embyplayer/src/app/theme.dart';
+import 'package:embyplayer/src/core/presentation/app_theme.dart';
 
 /// The top floating caption bar for the dedicated Player Window.
 /// Supports frameless dragging, always-on-top pinning, minimize, fullscreen, and closing.

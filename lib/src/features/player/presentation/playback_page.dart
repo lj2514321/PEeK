@@ -1,30 +1,29 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui';
 
-import 'package:embyplayer/src/app/app_chrome.dart';
-import 'package:embyplayer/src/app/glass.dart';
-import 'package:embyplayer/src/app/theme.dart';
-import 'package:flutter_animate/flutter_animate.dart';
+import 'package:embyplayer/src/core/presentation/app_chrome.dart';
+import 'package:embyplayer/src/app/app_providers.dart';
+import 'package:embyplayer/src/core/presentation/app_glass.dart';
+import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/core/network/network_providers.dart';
 import 'package:embyplayer/src/core/presentation/peek_motion.dart';
-import 'package:embyplayer/src/core/presentation/peek_smooth_scroll.dart';
-import 'package:embyplayer/src/core/presentation/peek_border_beam.dart';
 import 'package:embyplayer/src/features/player/data/external_player_service.dart';
 import 'package:embyplayer/src/features/player/data/playback_diagnostic_log.dart';
 import 'package:embyplayer/src/features/player/data/playback_diagnostics_service.dart';
 import 'package:embyplayer/src/features/player/data/playback_service.dart';
 import 'package:embyplayer/src/features/player/data/windows_media_session.dart';
 import 'package:embyplayer/src/features/player/domain/playback_diagnostics.dart';
-import 'package:embyplayer/src/features/player/domain/playback_plan.dart';
+import 'package:embyplayer/src/core/domain/playback_plan.dart';
 import 'package:embyplayer/src/features/player/domain/playback_queue.dart';
-import 'package:embyplayer/src/features/player/domain/playback_settings.dart';
+import 'package:embyplayer/src/core/domain/playback_settings.dart';
 import 'package:embyplayer/src/features/player/domain/playback_source_transition.dart';
 import 'package:embyplayer/src/features/player/presentation/playback_controls.dart';
 import 'package:embyplayer/src/features/player/presentation/playback_diagnostics_panel.dart';
 import 'package:embyplayer/src/features/player/presentation/playback_interaction_coordinator.dart';
 import 'package:embyplayer/src/features/player/presentation/playback_quality_sheet.dart';
 import 'package:embyplayer/src/features/player/presentation/playback_runtime.dart';
+import 'package:embyplayer/src/features/player/presentation/playback_sheets.dart';
+import 'package:embyplayer/src/features/player/presentation/playback_status_overlays.dart';
 import 'package:embyplayer/src/features/player/presentation/online_subtitle_dialog.dart';
 import 'package:embyplayer/src/features/player/presentation/playback_drop_target.dart';
 import 'package:embyplayer/src/features/player/domain/audio_enhancement_settings.dart';
@@ -44,8 +43,8 @@ import 'package:embyplayer/src/features/scrobble/domain/bangumi_profile.dart';
 import 'package:embyplayer/src/features/player/domain/smart_intro_skipper.dart';
 import 'package:embyplayer/src/features/player/presentation/skip_intro_overlay.dart';
 import 'package:embyplayer/src/features/servers/data/media_library_service.dart';
-import 'package:embyplayer/src/features/servers/domain/media_item.dart';
-import 'package:embyplayer/src/features/servers/domain/server.dart';
+import 'package:embyplayer/src/core/domain/media_item.dart';
+import 'package:embyplayer/src/core/domain/server.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -154,7 +153,7 @@ class PlaybackPageState extends ConsumerState<PlaybackPage> {
   Duration _duration = Duration.zero;
   Duration _buffer = Duration.zero;
   Duration? _previewPosition;
-  late final ValueNotifier<_PlaybackTimeline> _timelineNotifier;
+  late final ValueNotifier<PlaybackTimeline> _timelineNotifier;
   Tracks _tracks = const Tracks();
   Track _track = const Track();
   double _volume = 100;
@@ -252,7 +251,7 @@ class PlaybackPageState extends ConsumerState<PlaybackPage> {
         : false;
     _reportedStarted = widget.isResumingFromMini;
     _timelineNotifier = ValueNotifier(
-      _PlaybackTimeline(
+      PlaybackTimeline(
         position: _position,
         duration: _effectiveDuration,
         buffer: _buffer,
@@ -763,7 +762,7 @@ class PlaybackPageState extends ConsumerState<PlaybackPage> {
 
   void _publishTimeline({bool force = false}) {
     if (!force && _playing && !_controlsVisible) return;
-    final next = _PlaybackTimeline(
+    final next = PlaybackTimeline(
       position: _previewPosition ?? _position,
       duration: _effectiveDuration,
       buffer: _buffer,
@@ -1054,7 +1053,9 @@ class PlaybackPageState extends ConsumerState<PlaybackPage> {
   }
 
   bool _isPip = false;
-  final _dandanService = DandanPlayService();
+  late final DandanPlayService _dandanService = ref.read(
+    dandanPlayServiceProvider,
+  );
   List<DanmakuItem> _danmakuItems = const [];
   AudioEnhancementMode _audioEnhancementMode = AudioEnhancementMode.off;
   ToneMappingAlgorithm _toneMappingAlgorithm = ToneMappingAlgorithm.auto;
@@ -1064,8 +1065,10 @@ class PlaybackPageState extends ConsumerState<PlaybackPage> {
   bool _bangumiScrobbled = false;
   BangumiProfile? _bangumiProfile;
   int? _bangumiSubjectId;
-  final _bangumiService = BangumiScrobbleService();
-  final _bangumiStore = BangumiStore();
+  late final BangumiScrobbleService _bangumiService = ref.read(
+    bangumiScrobbleServiceProvider,
+  );
+  late final BangumiStore _bangumiStore = ref.read(bangumiStoreProvider);
 
   Future<void> _initBangumi() async {
     try {
@@ -1074,7 +1077,9 @@ class PlaybackPageState extends ConsumerState<PlaybackPage> {
         final query = _item.seriesName ?? _item.name;
         _bangumiSubjectId = await _bangumiService.searchSubjectId(query);
       }
-    } catch (_) {}
+    } catch (error) {
+      debugPrint('[playback] init Bangumi failed: $error');
+    }
   }
 
   void _checkBangumiScrobble(Duration position) {
@@ -1540,7 +1545,7 @@ class PlaybackPageState extends ConsumerState<PlaybackPage> {
     _showControls();
     return peekShow3DSheet<void>(
       context: context,
-      builder: (context) => _SubtitleSheet(
+      builder: (context) => PlaybackSubtitleSheet(
         preferences: _subtitlePreferences,
         options: _subtitleOptions(),
         onPreferencesChanged: _updateSubtitlePreferences,
@@ -1674,14 +1679,14 @@ class PlaybackPageState extends ConsumerState<PlaybackPage> {
   Future<void> _showTrackSheet({
     required String title,
     required IconData icon,
-    required List<_TrackMenuOption> options,
+    required List<TrackMenuOption> options,
     required String emptyMessage,
   }) async {
     _interactions.cancelControlsHide();
     _showControls();
     await peekShow3DSheet<void>(
       context: context,
-      builder: (context) => _TrackSheet(
+      builder: (context) => PlaybackTrackSheet(
         title: title,
         icon: icon,
         options: options,
@@ -1694,12 +1699,12 @@ class PlaybackPageState extends ConsumerState<PlaybackPage> {
     }
   }
 
-  List<_TrackMenuOption> _audioOptions() {
+  List<TrackMenuOption> _audioOptions() {
     final engineTracks = _usableAudioTracks;
     if (_plan.audioTracks.isNotEmpty) {
       return [
         for (var index = 0; index < _plan.audioTracks.length; index++)
-          _TrackMenuOption(
+          TrackMenuOption(
             title: _plan.audioTracks[index].label,
             detail: _trackDetail(_plan.audioTracks[index]),
             selected:
@@ -1713,7 +1718,7 @@ class PlaybackPageState extends ConsumerState<PlaybackPage> {
     }
     return [
       for (final track in engineTracks)
-        _TrackMenuOption(
+        TrackMenuOption(
           title: _engineTrackLabel(track),
           detail: _engineTrackDetail(track),
           selected: _track.audio.id == track.id,
@@ -1722,9 +1727,9 @@ class PlaybackPageState extends ConsumerState<PlaybackPage> {
     ];
   }
 
-  List<_TrackMenuOption> _subtitleOptions() {
-    final options = <_TrackMenuOption>[
-      _TrackMenuOption(
+  List<TrackMenuOption> _subtitleOptions() {
+    final options = <TrackMenuOption>[
+      TrackMenuOption(
         title: '关闭字幕',
         detail: '不显示任何字幕',
         selected: _subtitlesDisabled,
@@ -1739,7 +1744,7 @@ class PlaybackPageState extends ConsumerState<PlaybackPage> {
       for (final info in _plan.subtitleTracks) {
         final embeddedIndex = embeddedTracks.indexOf(info);
         options.add(
-          _TrackMenuOption(
+          TrackMenuOption(
             title: info.label,
             detail: _trackDetail(info),
             selected:
@@ -1758,7 +1763,7 @@ class PlaybackPageState extends ConsumerState<PlaybackPage> {
     }
     options.addAll([
       for (final track in engineTracks)
-        _TrackMenuOption(
+        TrackMenuOption(
           title: _engineTrackLabel(track),
           detail: _engineTrackDetail(track),
           selected: !_subtitlesDisabled && _track.subtitle.id == track.id,
@@ -2289,7 +2294,7 @@ class PlaybackPageState extends ConsumerState<PlaybackPage> {
     _showControls();
     final index = await peekShow3DSheet<int>(
       context: context,
-      builder: (context) => _EpisodeSheet(queue: queue),
+      builder: (context) => PlaybackEpisodeSheet(queue: queue),
     );
     if (index != null && mounted) {
       await _playQueueIndex(index);
@@ -2307,7 +2312,7 @@ class PlaybackPageState extends ConsumerState<PlaybackPage> {
     final target = await peekShow3DSheet<Duration>(
       context: context,
       builder: (context) =>
-          _ChapterSheet(chapters: _plan.chapters, position: _position),
+          PlaybackChapterSheet(chapters: _plan.chapters, position: _position),
     );
     if (target != null && mounted) await _seek(target);
     if (mounted) {
@@ -2776,14 +2781,15 @@ class PlaybackPageState extends ConsumerState<PlaybackPage> {
                                           height: 1.35,
                                           fontSize:
                                               _subtitlePreferences.fontSize,
-                                          color: _subtitleForeground(
+                                          color: subtitleForegroundColor(
                                             _subtitlePreferences.appearance,
                                           ),
-                                          backgroundColor: _subtitleBackground(
-                                            _subtitlePreferences.appearance,
-                                          ),
+                                          backgroundColor:
+                                              subtitleBackgroundColor(
+                                                _subtitlePreferences.appearance,
+                                              ),
                                           fontWeight: FontWeight.w600,
-                                          shadows: _subtitleShadows(
+                                          shadows: subtitleTextShadows(
                                             _subtitlePreferences.appearance,
                                           ),
                                         ),
@@ -2801,7 +2807,7 @@ class PlaybackPageState extends ConsumerState<PlaybackPage> {
                           position: _position,
                           preferences: _danmakuPreferences,
                         ),
-                        ValueListenableBuilder<_PlaybackTimeline>(
+                        ValueListenableBuilder<PlaybackTimeline>(
                           valueListenable: _timelineNotifier,
                           builder: (context, timeline, _) {
                             return RepaintBoundary(
@@ -2966,7 +2972,7 @@ class PlaybackPageState extends ConsumerState<PlaybackPage> {
                           SafeArea(
                             child: Align(
                               alignment: const Alignment(0.0, -0.72),
-                              child: _SpeedPlaybackIndicator(
+                              child: SpeedPlaybackIndicator(
                                 forward: _speedForward,
                                 speed: _longPressSpeed,
                               ),
@@ -3075,7 +3081,7 @@ class PlaybackPageState extends ConsumerState<PlaybackPage> {
                           ),
                         if (_error != null)
                           Center(
-                            child: _PlaybackError(
+                            child: PlaybackErrorCard(
                               message: _error!,
                               onBack: () => unawaited(_close()),
                               onDismiss: () {
@@ -3094,1117 +3100,5 @@ class PlaybackPageState extends ConsumerState<PlaybackPage> {
         ),
       ),
     );
-  }
-}
-
-class _PlaybackTimeline {
-  const _PlaybackTimeline({
-    required this.position,
-    required this.duration,
-    required this.buffer,
-  });
-
-  final Duration position;
-  final Duration duration;
-  final Duration buffer;
-
-  @override
-  bool operator ==(Object other) {
-    return other is _PlaybackTimeline &&
-        other.position == position &&
-        other.duration == duration &&
-        other.buffer == buffer;
-  }
-
-  @override
-  int get hashCode => Object.hash(position, duration, buffer);
-}
-
-class _EpisodeSheet extends StatelessWidget {
-  const _EpisodeSheet({required this.queue});
-
-  final PlaybackQueue queue;
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: GlassSurface(
-            radius: 24,
-            blur: 28,
-            tint: AppColors.glassStrong,
-            elevated: true,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 620, maxHeight: 640),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(22, 20, 14, 12),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.video_collection_rounded,
-                          color: AppColors.spotlight,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '选集',
-                                style: Theme.of(context).textTheme.titleLarge,
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                '${queue.items.length} 集 · 当前第 ${queue.currentIndex + 1} 集',
-                                style: const TextStyle(
-                                  color: AppColors.textTertiary,
-                                  fontSize: 11,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: '关闭',
-                          onPressed: () => Navigator.of(context).pop(),
-                          icon: const Icon(Icons.close_rounded),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Flexible(
-                    child: PeekSmoothScroll(
-                      child: ListView.builder(
-                        shrinkWrap: true,
-                        padding: const EdgeInsets.fromLTRB(10, 0, 10, 14),
-                        itemCount: queue.items.length,
-                        itemBuilder: (context, index) {
-                          final item = queue.items[index];
-                          final selected = index == queue.currentIndex;
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 4),
-                            child: Material(
-                              color: selected
-                                  ? AppColors.glassSelected
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(14),
-                              child: InkWell(
-                                key: ValueKey('episode-$index'),
-                                borderRadius: BorderRadius.circular(14),
-                                onTap: selected
-                                    ? null
-                                    : () => Navigator.of(context).pop(index),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 12,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      SizedBox(
-                                        width: 30,
-                                        child: selected
-                                            ? const Icon(
-                                                Icons.play_arrow_rounded,
-                                                color: AppColors.spotlight,
-                                              )
-                                            : Text(
-                                                '${index + 1}',
-                                                textAlign: TextAlign.center,
-                                                style: const TextStyle(
-                                                  color: AppColors.textTertiary,
-                                                  fontFamily: 'Cascadia Mono',
-                                                  fontSize: 11,
-                                                ),
-                                              ),
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              _queueItemTitle(item),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                            ),
-                                            const SizedBox(height: 3),
-                                            Text(
-                                              _queueItemStatus(item, selected),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                color: AppColors.textTertiary,
-                                                fontSize: 11,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-String _queueItemTitle(MediaItem item) {
-  final season = item.parentIndexNumber;
-  final episode = item.indexNumber;
-  final prefix = season == 0
-      ? '特别篇${episode == null ? '' : ' ${episode.toString().padLeft(2, '0')}'}'
-      : season == null && episode == null
-      ? ''
-      : 'S${(season ?? 0).toString().padLeft(2, '0')}'
-            'E${(episode ?? 0).toString().padLeft(2, '0')}';
-  return prefix.isEmpty ? item.name : '$prefix · ${item.name}';
-}
-
-String _queueItemStatus(MediaItem item, bool selected) {
-  if (selected) return '正在播放';
-  if (item.resumePosition > Duration.zero) {
-    return '上次看到 ${_queueTime(item.resumePosition)}';
-  }
-  if (item.played) return '已播放';
-  return item.runTime == null ? '未播放' : '时长 ${_queueTime(item.runTime!)}';
-}
-
-String _queueTime(Duration value) {
-  final hours = value.inHours;
-  final minutes = value.inMinutes.remainder(60);
-  final seconds = value.inSeconds.remainder(60);
-  if (hours > 0) {
-    return '$hours:${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
-  }
-  return '$minutes:${seconds.toString().padLeft(2, '0')}';
-}
-
-Color _subtitleForeground(SubtitleAppearance appearance) {
-  return switch (appearance) {
-    SubtitleAppearance.cinema => Colors.white,
-    SubtitleAppearance.warm => const Color(0xFFFFE79A),
-    SubtitleAppearance.highContrast => Colors.white,
-  };
-}
-
-Color _subtitleBackground(SubtitleAppearance appearance) {
-  return appearance == SubtitleAppearance.highContrast
-      ? const Color(0xC4000000)
-      : Colors.transparent;
-}
-
-List<Shadow> _subtitleShadows(SubtitleAppearance appearance) {
-  if (appearance == SubtitleAppearance.highContrast) return const [];
-  return const [
-    Shadow(color: Colors.black, blurRadius: 5, offset: Offset(0, 2)),
-    Shadow(color: Colors.black, blurRadius: 10),
-  ];
-}
-
-String _subtitleDelayLabel(int milliseconds) {
-  if (milliseconds == 0) return '0.0 秒';
-  final seconds = milliseconds / 1000;
-  return '${seconds > 0 ? '+' : ''}${seconds.toStringAsFixed(1)} 秒';
-}
-
-class _SubtitleSheet extends StatefulWidget {
-  const _SubtitleSheet({
-    required this.preferences,
-    required this.options,
-    required this.onPreferencesChanged,
-    this.onPickLocalSubtitle,
-    this.onOpenOnlineSubtitles,
-  });
-
-  final SubtitlePreferences preferences;
-  final List<_TrackMenuOption> options;
-  final ValueChanged<SubtitlePreferences> onPreferencesChanged;
-  final VoidCallback? onPickLocalSubtitle;
-  final VoidCallback? onOpenOnlineSubtitles;
-
-  @override
-  State<_SubtitleSheet> createState() => _SubtitleSheetState();
-}
-
-class _SubtitleSheetState extends State<_SubtitleSheet> {
-  late SubtitlePreferences _preferences = widget.preferences;
-
-  void _update(SubtitlePreferences preferences) {
-    setState(() => _preferences = preferences);
-    widget.onPreferencesChanged(preferences);
-  }
-
-  void _adjustDelay(int delta) {
-    _update(
-      _preferences.copyWith(
-        delayMilliseconds: (_preferences.delayMilliseconds + delta).clamp(
-          -10000,
-          10000,
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final height = MediaQuery.sizeOf(context).height;
-    return SafeArea(
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: GlassSurface(
-            radius: 24,
-            blur: 28,
-            tint: AppColors.glassStrong,
-            elevated: true,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: 640,
-                maxHeight: height * 0.88,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(22, 20, 14, 10),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.subtitles_rounded,
-                          color: AppColors.spotlight,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '字幕与显示',
-                                style: Theme.of(context).textTheme.titleLarge,
-                              ),
-                              const SizedBox(height: 2),
-                              const Text(
-                                '调整会即时应用，并自动用于下次播放',
-                                style: TextStyle(
-                                  color: AppColors.textTertiary,
-                                  fontSize: 11,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: '关闭',
-                          onPressed: () => Navigator.of(context).pop(),
-                          icon: const Icon(Icons.close_rounded),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (widget.onPickLocalSubtitle != null ||
-                      widget.onOpenOnlineSubtitles != null)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 22,
-                        vertical: 6,
-                      ),
-                      child: Row(
-                        children: [
-                          if (widget.onPickLocalSubtitle != null)
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                onPressed: () {
-                                  Navigator.of(context).pop();
-                                  widget.onPickLocalSubtitle!();
-                                },
-                                icon: const Icon(
-                                  Icons.folder_open_rounded,
-                                  size: 17,
-                                ),
-                                label: const Text('加载本地字幕'),
-                              ),
-                            ),
-                          if (widget.onPickLocalSubtitle != null &&
-                              widget.onOpenOnlineSubtitles != null)
-                            const SizedBox(width: 10),
-                          if (widget.onOpenOnlineSubtitles != null)
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                onPressed: () {
-                                  Navigator.of(context).pop();
-                                  widget.onOpenOnlineSubtitles!();
-                                },
-                                icon: const Icon(
-                                  Icons.cloud_download_rounded,
-                                  size: 17,
-                                ),
-                                label: const Text('在线搜索字幕'),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  Flexible(
-                    child: PeekSmoothScroll(
-                      child: ListView(
-                        shrinkWrap: true,
-                        padding: const EdgeInsets.fromLTRB(18, 4, 18, 20),
-                        children: [
-                          Container(
-                            key: const ValueKey('subtitle-preview'),
-                            height: 92,
-                            alignment: Alignment.center,
-                            padding: const EdgeInsets.symmetric(horizontal: 18),
-                            decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                colors: [Color(0xFF1D2230), Color(0xFF090B10)],
-                              ),
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: Text(
-                              '在光影之间，故事正在发生。',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                height: 1.35,
-                                fontSize: _preferences.fontSize.clamp(18, 32),
-                                color: _subtitleForeground(
-                                  _preferences.appearance,
-                                ),
-                                backgroundColor: _subtitleBackground(
-                                  _preferences.appearance,
-                                ),
-                                fontWeight: FontWeight.w600,
-                                shadows: _subtitleShadows(
-                                  _preferences.appearance,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 18),
-                          const _SheetLabel('字幕风格'),
-                          const SizedBox(height: 9),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              for (final appearance
-                                  in SubtitleAppearance.values)
-                                ChoiceChip(
-                                  key: ValueKey(
-                                    'subtitle-style-${appearance.name}',
-                                  ),
-                                  label: Text(appearance.label),
-                                  selected:
-                                      _preferences.appearance == appearance,
-                                  onSelected: (_) => _update(
-                                    _preferences.copyWith(
-                                      appearance: appearance,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 14),
-                          _PreferenceSlider(
-                            label: '字号',
-                            valueLabel: '${_preferences.fontSize.round()} px',
-                            value: _preferences.fontSize,
-                            min: 18,
-                            max: 42,
-                            divisions: 12,
-                            onChanged: (value) =>
-                                _update(_preferences.copyWith(fontSize: value)),
-                          ),
-                          _PreferenceSlider(
-                            label: '垂直位置',
-                            valueLabel:
-                                '距底部 ${_preferences.bottomPadding.round()} px',
-                            value: _preferences.bottomPadding,
-                            min: 48,
-                            max: 180,
-                            divisions: 11,
-                            onChanged: (value) => _update(
-                              _preferences.copyWith(bottomPadding: value),
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Row(
-                            children: [
-                              const Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '字幕延迟',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                    SizedBox(height: 3),
-                                    Text(
-                                      '正值延后，负值提前',
-                                      style: TextStyle(
-                                        color: AppColors.textTertiary,
-                                        fontSize: 11,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              IconButton.outlined(
-                                key: const ValueKey('subtitle-delay-minus'),
-                                tooltip: '字幕提前 0.1 秒',
-                                onPressed: () => _adjustDelay(-100),
-                                icon: const Icon(Icons.remove_rounded),
-                              ),
-                              SizedBox(
-                                width: 82,
-                                child: TextButton(
-                                  key: const ValueKey('subtitle-delay-reset'),
-                                  onPressed: () => _update(
-                                    _preferences.copyWith(delayMilliseconds: 0),
-                                  ),
-                                  child: Text(
-                                    _subtitleDelayLabel(
-                                      _preferences.delayMilliseconds,
-                                    ),
-                                    style: const TextStyle(
-                                      fontFamily: 'Cascadia Mono',
-                                      fontSize: 11,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              IconButton.outlined(
-                                key: const ValueKey('subtitle-delay-plus'),
-                                tooltip: '字幕延后 0.1 秒',
-                                onPressed: () => _adjustDelay(100),
-                                icon: const Icon(Icons.add_rounded),
-                              ),
-                            ],
-                          ),
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 18),
-                            child: Divider(height: 1),
-                          ),
-                          const _SheetLabel('字幕轨道'),
-                          const SizedBox(height: 8),
-                          for (final option in widget.options)
-                            Material(
-                              color: option.selected
-                                  ? AppColors.glassSelected
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(14),
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(14),
-                                onTap: () {
-                                  Navigator.of(context).pop();
-                                  unawaited(option.onSelected());
-                                },
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 12,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      SizedBox(
-                                        width: 28,
-                                        child: option.selected
-                                            ? const Icon(
-                                                Icons.check_rounded,
-                                                color: AppColors.spotlight,
-                                                size: 20,
-                                              )
-                                            : null,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              option.title,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                            ),
-                                            const SizedBox(height: 3),
-                                            Text(
-                                              option.detail,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                color: AppColors.textTertiary,
-                                                fontSize: 11,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SheetLabel extends StatelessWidget {
-  const _SheetLabel(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      label.toUpperCase(),
-      style: const TextStyle(
-        color: AppColors.textTertiary,
-        fontFamily: 'Cascadia Mono',
-        fontSize: 9,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.8,
-      ),
-    );
-  }
-}
-
-class _PreferenceSlider extends StatelessWidget {
-  const _PreferenceSlider({
-    required this.label,
-    required this.valueLabel,
-    required this.value,
-    required this.min,
-    required this.max,
-    required this.divisions,
-    required this.onChanged,
-  });
-
-  final String label;
-  final String valueLabel;
-  final double value;
-  final double min;
-  final double max;
-  final int divisions;
-  final ValueChanged<double> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                label,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-            ),
-            Text(
-              valueLabel,
-              style: const TextStyle(
-                color: AppColors.textTertiary,
-                fontFamily: 'Cascadia Mono',
-                fontSize: 10,
-              ),
-            ),
-          ],
-        ),
-        Slider(
-          value: value.clamp(min, max),
-          min: min,
-          max: max,
-          divisions: divisions,
-          onChanged: onChanged,
-        ),
-      ],
-    );
-  }
-}
-
-class _ChapterSheet extends StatelessWidget {
-  const _ChapterSheet({required this.chapters, required this.position});
-
-  final List<MediaChapter> chapters;
-  final Duration position;
-
-  @override
-  Widget build(BuildContext context) {
-    var currentIndex = 0;
-    for (var index = 0; index < chapters.length; index++) {
-      if (chapters[index].startPosition <= position) currentIndex = index;
-    }
-    return SafeArea(
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: GlassSurface(
-            radius: 24,
-            blur: 28,
-            tint: AppColors.glassStrong,
-            elevated: true,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: 600,
-                maxHeight: MediaQuery.sizeOf(context).height * 0.78,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(22, 20, 14, 12),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.bookmarks_rounded,
-                          color: AppColors.spotlight,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '章节导航',
-                                style: Theme.of(context).textTheme.titleLarge,
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                '共 ${chapters.length} 个章节',
-                                style: const TextStyle(
-                                  color: AppColors.textTertiary,
-                                  fontSize: 11,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: '关闭',
-                          onPressed: () => Navigator.of(context).pop(),
-                          icon: const Icon(Icons.close_rounded),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Flexible(
-                    child: PeekSmoothScroll(
-                      child: ListView.builder(
-                        shrinkWrap: true,
-                        padding: const EdgeInsets.fromLTRB(10, 0, 10, 14),
-                        itemCount: chapters.length,
-                        itemBuilder: (context, index) {
-                          final chapter = chapters[index];
-                          final selected = index == currentIndex;
-                          return Material(
-                            color: selected
-                                ? AppColors.glassSelected
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(14),
-                            child: InkWell(
-                              key: ValueKey('chapter-option-$index'),
-                              borderRadius: BorderRadius.circular(14),
-                              onTap: () => Navigator.of(
-                                context,
-                              ).pop(chapter.startPosition),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 12,
-                                ),
-                                child: Row(
-                                  children: [
-                                    SizedBox(
-                                      width: 48,
-                                      child: Text(
-                                        'CH ${(index + 1).toString().padLeft(2, '0')}',
-                                        style: TextStyle(
-                                          color: selected
-                                              ? AppColors.spotlight
-                                              : AppColors.textTertiary,
-                                          fontFamily: 'Cascadia Mono',
-                                          fontSize: 9,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ),
-                                    Expanded(
-                                      child: Text(
-                                        chapter.name,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Text(
-                                      _queueTime(chapter.startPosition),
-                                      style: const TextStyle(
-                                        color: AppColors.textTertiary,
-                                        fontFamily: 'Cascadia Mono',
-                                        fontSize: 10,
-                                      ),
-                                    ),
-                                    if (selected) ...[
-                                      const SizedBox(width: 10),
-                                      const Icon(
-                                        Icons.graphic_eq_rounded,
-                                        color: AppColors.spotlight,
-                                        size: 18,
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _TrackSheet extends StatelessWidget {
-  const _TrackSheet({
-    required this.title,
-    required this.icon,
-    required this.options,
-    required this.emptyMessage,
-  });
-
-  final String title;
-  final IconData icon;
-  final List<_TrackMenuOption> options;
-  final String emptyMessage;
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: GlassSurface(
-            radius: 24,
-            blur: 28,
-            tint: AppColors.glassStrong,
-            elevated: true,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560, maxHeight: 520),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(22, 20, 14, 12),
-                    child: Row(
-                      children: [
-                        Icon(icon, color: AppColors.spotlight),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            title,
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: '关闭',
-                          onPressed: () => Navigator.of(context).pop(),
-                          icon: const Icon(Icons.close_rounded),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Flexible(
-                    child: options.isEmpty
-                        ? Padding(
-                            padding: const EdgeInsets.all(28),
-                            child: Text(
-                              emptyMessage,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: AppColors.textTertiary,
-                              ),
-                            ),
-                          )
-                        : PeekSmoothScroll(
-                            child: ListView.builder(
-                              shrinkWrap: true,
-                              padding: const EdgeInsets.fromLTRB(10, 0, 10, 14),
-                              itemCount: options.length,
-                              itemBuilder: (context, index) {
-                                final option = options[index];
-                                return Material(
-                                  color: option.selected
-                                      ? AppColors.glassSelected
-                                      : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(14),
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(14),
-                                    onTap: () {
-                                      Navigator.of(context).pop();
-                                      unawaited(option.onSelected());
-                                    },
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 14,
-                                        vertical: 13,
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          SizedBox(
-                                            width: 28,
-                                            child: option.selected
-                                                ? const Icon(
-                                                    Icons.check_rounded,
-                                                    color: AppColors.spotlight,
-                                                    size: 20,
-                                                  )
-                                                : null,
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                Text(
-                                                  option.title,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: const TextStyle(
-                                                    fontWeight: FontWeight.w600,
-                                                  ),
-                                                ),
-                                                const SizedBox(height: 3),
-                                                Text(
-                                                  option.detail,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: const TextStyle(
-                                                    color:
-                                                        AppColors.textTertiary,
-                                                    fontSize: 11,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _TrackMenuOption {
-  const _TrackMenuOption({
-    required this.title,
-    required this.detail,
-    required this.selected,
-    required this.onSelected,
-  });
-
-  final String title;
-  final String detail;
-  final bool selected;
-  final Future<void> Function() onSelected;
-}
-
-class _PlaybackError extends StatelessWidget {
-  const _PlaybackError({
-    required this.message,
-    required this.onBack,
-    required this.onDismiss,
-  });
-
-  final String message;
-  final VoidCallback onBack;
-  final VoidCallback onDismiss;
-
-  @override
-  Widget build(BuildContext context) {
-    return GlassSurface(
-      radius: 20,
-      blur: 26,
-      tint: AppColors.glassStrong,
-      elevated: true,
-      padding: const EdgeInsets.all(28),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 460),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.error_outline_rounded, color: AppColors.error),
-            const SizedBox(height: 14),
-            Text(message, textAlign: TextAlign.center),
-            const SizedBox(height: 20),
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                OutlinedButton(onPressed: onDismiss, child: const Text('关闭提示')),
-                FilledButton(onPressed: onBack, child: const Text('返回详情')),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SpeedPlaybackIndicator extends StatelessWidget {
-  const _SpeedPlaybackIndicator({required this.forward, this.speed = 2.0});
-
-  final bool forward;
-  final double speed;
-
-  @override
-  Widget build(BuildContext context) {
-    final themeColor = forward ? AppColors.spotlight : AppColors.cyan;
-
-    final indicator = ClipRRect(
-      borderRadius: BorderRadius.circular(20),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-          decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.42),
-            borderRadius: BorderRadius.circular(20),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                Colors.white.withValues(alpha: 0.16),
-                Colors.white.withValues(alpha: 0.04),
-                Colors.black.withValues(alpha: 0.38),
-              ],
-            ),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.22),
-              width: 1.0,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: themeColor.withValues(alpha: 0.22),
-                blurRadius: 18,
-                spreadRadius: 1,
-              ),
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.35),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                forward
-                    ? Icons.fast_forward_rounded
-                    : Icons.fast_rewind_rounded,
-                color: themeColor,
-                size: 15,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                forward ? '${speed.toStringAsFixed(1)}X 倍速播放中' : '快速倒退中',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.3,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-
-    if (AppMotion.isTest) return indicator;
-    final beamed = PeekBorderBeam(
-      borderRadius: BorderRadius.circular(20),
-      beamColor: themeColor,
-      secondaryColor: forward ? AppColors.spotlightLight : AppColors.cyanLight,
-      duration: const Duration(seconds: 3),
-      child: indicator,
-    );
-    return beamed
-        .animate()
-        .fadeIn(duration: const Duration(milliseconds: 140))
-        .slideY(
-          begin: -0.12,
-          end: 0,
-          duration: const Duration(milliseconds: 160),
-          curve: PeekCurves.spatialEnter,
-        );
   }
 }

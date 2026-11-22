@@ -1,5 +1,5 @@
 import 'package:embyplayer/src/app/theme.dart';
-import 'package:embyplayer/src/features/player/domain/playback_settings.dart';
+import 'package:embyplayer/src/core/domain/playback_settings.dart';
 import 'package:embyplayer/src/features/player/presentation/playback_quality_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

@@ -1,11 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:embyplayer/src/core/domain/media_item.dart';
+import 'package:embyplayer/src/core/domain/media_library_filters.dart';
+import 'package:embyplayer/src/core/domain/media_page.dart';
+import 'package:embyplayer/src/core/domain/playback_plan.dart';
 import 'package:embyplayer/src/features/local_library/data/local_media_library_store.dart';
-import 'package:embyplayer/src/features/local_library/domain/local_media_library.dart';
-import 'package:embyplayer/src/features/player/domain/playback_plan.dart';
-import 'package:embyplayer/src/features/servers/data/media_library_service.dart';
-import 'package:embyplayer/src/features/servers/domain/media_item.dart';
+import 'package:embyplayer/src/core/domain/local_media_library.dart';
 
 class LocalMediaLibraryService {
   LocalMediaLibraryService(this._store, {DateTime Function()? clock})

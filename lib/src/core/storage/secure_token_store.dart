@@ -1,7 +1,10 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
-import 'package:embyplayer/src/features/servers/domain/server.dart';
+import 'package:embyplayer/src/core/domain/server.dart';
+import 'package:embyplayer/src/core/storage/app_storage_path.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 class SecureTokenStore {
@@ -10,6 +13,14 @@ class SecureTokenStore {
 
   final FlutterSecureStorage _storage;
   final Map<String, String> _memoryFallback = {};
+
+  /// True when the last secure-storage write could not be persisted.
+  ///
+  /// The session keeps working from [SecureTokenStore]'s in-memory copy until
+  /// the process exits, so this is a warning, not a failure: it explains why a
+  /// user who logged in successfully has to log in again after a restart.
+  bool get lastWriteFailed => _lastWriteFailed;
+  bool _lastWriteFailed = false;
 
   static const _legacyActiveSessionKey = 'active_server_session_v1';
   static const _accountDirectoryKey = 'server_account_directory_v2';
@@ -20,26 +31,41 @@ class SecureTokenStore {
       final value = await _storage.read(key: key);
       if (value != null) _memoryFallback[key] = value;
       return value ?? _memoryFallback[key];
-    } catch (_) {
+    } catch (error) {
+      debugPrint('[secure_token_store] read failed for $key: $error');
       return _memoryFallback[key];
     }
   }
 
-  Future<void> _safeWrite(String key, String value) async {
+  /// Writes through to secure storage and reports whether it persisted.
+  ///
+  /// The failure used to be swallowed here, which turned a locked keystore into
+  /// a silent "logged out after restart" and, worse, into a fresh DeviceId on
+  /// every launch (see [getOrCreateDeviceId]).
+  Future<bool> _safeWrite(String key, String value) async {
     _memoryFallback[key] = value;
     try {
       await _storage.write(key: key, value: value);
-    } catch (_) {}
+      _lastWriteFailed = false;
+      return true;
+    } catch (error) {
+      _lastWriteFailed = true;
+      debugPrint('[secure_token_store] write failed for $key: $error');
+      return false;
+    }
   }
 
   Future<void> _safeDelete(String key) async {
     _memoryFallback.remove(key);
     try {
       await _storage.delete(key: key);
-    } catch (_) {}
+    } catch (error) {
+      debugPrint('[secure_token_store] delete failed for $key: $error');
+    }
   }
 
-  Future<void> write({
+  /// Returns whether the token was persisted to secure storage.
+  Future<bool> write({
     required String serverId,
     required String userId,
     required String token,
@@ -55,8 +81,22 @@ class SecureTokenStore {
     return _safeDelete(_tokenKey(serverId, userId));
   }
 
-  Future<void> writeSession(AuthenticatedServer account) async {
-    await write(
+  /// Reads an opaque secret value from secure storage (or in-memory fallback).
+  Future<String?> readSecret(String key) => _safeRead(key);
+
+  /// Writes an opaque secret value to secure storage and reports persistence.
+  Future<bool> writeSecret(String key, String value) => _safeWrite(key, value);
+
+  /// Deletes an opaque secret value from secure storage and in-memory fallback.
+  Future<void> deleteSecret(String key) => _safeDelete(key);
+
+  /// Returns whether the whole session was persisted (token and profile).
+  ///
+  /// False means this login works until the process exits and then has to be
+  /// repeated. Callers still proceed — the in-memory session is valid — but the
+  /// user deserves to know before the restart.
+  Future<bool> writeSession(AuthenticatedServer account) async {
+    var persisted = await write(
       serverId: account.server.serverId,
       userId: account.userId,
       token: account.accessToken,
@@ -69,9 +109,10 @@ class SecureTokenStore {
     } else {
       profiles[index] = profile;
     }
-    await _writeProfiles(profiles);
-    await _safeWrite(_activeProfileKey, profile.id);
+    persisted = await _writeProfiles(profiles) & persisted;
+    persisted = await _safeWrite(_activeProfileKey, profile.id) & persisted;
     await _safeDelete(_legacyActiveSessionKey);
+    return persisted;
   }
 
   Future<ServerAccountState> readSessionState() async {
@@ -103,7 +144,10 @@ class SecureTokenStore {
         accounts: List.unmodifiable(accounts),
         activeSession: activeSession,
       );
-    } on Object {
+    } on Object catch (error) {
+      // Losing the account list silently means the app reopens at onboarding
+      // with no explanation, so at least say so.
+      debugPrint('[secure_token_store] session state unreadable: $error');
       return const ServerAccountState();
     }
   }
@@ -178,10 +222,27 @@ class SecureTokenStore {
     await signOut(account);
   }
 
+  /// Returns whether the guessed id could be persisted anywhere durable.
+  ///
+  /// The id must be stable across launches: the server treats a new one as a
+  /// new device. Secure storage is the primary home, but a locked or missing
+  /// keystore made this regenerate on every start, so a plain file is kept as a
+  /// secondary store — a stable id matters more than its secrecy, since it
+  /// identifies the client rather than a credential.
   Future<String> getOrCreateDeviceId() async {
     const key = 'client_device_id';
     final existing = await _safeRead(key);
-    if (existing != null && existing.isNotEmpty) return existing;
+    if (existing != null && existing.isNotEmpty) {
+      await _rememberDeviceIdOnDisk(existing);
+      return existing;
+    }
+
+    final fromDisk = await _readDeviceIdFromDisk();
+    if (fromDisk != null) {
+      // Re-seed secure storage with the id this machine has been using.
+      await _safeWrite(key, fromDisk);
+      return fromDisk;
+    }
 
     final random = Random.secure();
     final id = List.generate(
@@ -189,7 +250,46 @@ class SecureTokenStore {
       (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
     ).join();
     await _safeWrite(key, id);
+    await _rememberDeviceIdOnDisk(id);
     return id;
+  }
+
+  File? get _deviceIdFile {
+    try {
+      return File(
+        '${AppStoragePath.defaultDirectory.path}'
+        '${Platform.pathSeparator}device_id.txt',
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<String?> _readDeviceIdFromDisk() async {
+    final file = _deviceIdFile;
+    if (file == null) return null;
+    try {
+      if (!await file.exists()) return null;
+      final value = (await file.readAsString()).trim();
+      return value.isEmpty ? null : value;
+    } catch (error) {
+      debugPrint('[secure_token_store] device id file unreadable: $error');
+      return null;
+    }
+  }
+
+  Future<void> _rememberDeviceIdOnDisk(String id) async {
+    final file = _deviceIdFile;
+    if (file == null) return;
+    try {
+      if (await file.exists() && (await file.readAsString()).trim() == id) {
+        return;
+      }
+      await file.parent.create(recursive: true);
+      await file.writeAsString(id);
+    } catch (error) {
+      debugPrint('[secure_token_store] device id file unwritable: $error');
+    }
   }
 
   Future<List<ServerProfile>> _readProfilesWithMigration() async {
@@ -272,7 +372,7 @@ class SecureTokenStore {
     );
   }
 
-  Future<void> _writeProfiles(List<ServerProfile> profiles) {
+  Future<bool> _writeProfiles(List<ServerProfile> profiles) {
     return _safeWrite(
       _accountDirectoryKey,
       jsonEncode({

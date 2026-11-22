@@ -2,14 +2,16 @@ import 'dart:async';
 import 'dart:ui';
 
 import 'package:embyplayer/src/app/app_routes.dart';
-import 'package:embyplayer/src/app/theme.dart';
+import 'package:embyplayer/src/core/presentation/app_theme.dart';
+import 'package:embyplayer/src/app/app_providers.dart';
 import 'package:embyplayer/src/core/network/network_providers.dart';
 import 'package:embyplayer/src/core/presentation/peek_media_image.dart';
 import 'package:embyplayer/src/core/presentation/peek_motion.dart';
 import 'package:embyplayer/src/core/presentation/peek_smooth_scroll.dart';
+import 'package:embyplayer/src/core/presentation/peek_tab_interfaces.dart';
 import 'package:embyplayer/src/features/servers/data/media_library_service.dart';
-import 'package:embyplayer/src/features/servers/domain/media_item.dart';
-import 'package:embyplayer/src/features/servers/domain/server.dart';
+import 'package:embyplayer/src/core/domain/media_item.dart';
+import 'package:embyplayer/src/core/domain/server.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -25,7 +27,8 @@ class TopSearchBar extends ConsumerStatefulWidget {
   ConsumerState<TopSearchBar> createState() => TopSearchBarState();
 }
 
-class TopSearchBarState extends ConsumerState<TopSearchBar> {
+class TopSearchBarState extends ConsumerState<TopSearchBar>
+    implements PeekSearchBarHost {
   static const _searchDelay = Duration(milliseconds: 300);
 
   final _queryController = TextEditingController();
@@ -80,6 +83,7 @@ class TopSearchBarState extends ConsumerState<TopSearchBar> {
     super.dispose();
   }
 
+  @override
   void focus() {
     if (!mounted) return;
     _focusNode.requestFocus();
@@ -90,6 +94,7 @@ class TopSearchBarState extends ConsumerState<TopSearchBar> {
     _openDropdown();
   }
 
+  @override
   void unfocus() {
     if (!mounted) return;
     _focusNode.unfocus();
@@ -284,107 +289,107 @@ class TopSearchBarState extends ConsumerState<TopSearchBar> {
             }
           },
           child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          curve: const Cubic(0.16, 1.0, 0.3, 1.0),
-          width: hasFocus ? 320 : 260,
-          height: 36,
-          decoration: BoxDecoration(
-            color: hasFocus
-                ? Colors.white.withValues(alpha: 0.22)
-                : Colors.white.withValues(alpha: 0.12),
-            borderRadius: AppRadius.borderRadius,
-            border: Border.all(
+            duration: const Duration(milliseconds: 150),
+            curve: const Cubic(0.16, 1.0, 0.3, 1.0),
+            width: hasFocus ? 320 : 260,
+            height: 36,
+            decoration: BoxDecoration(
               color: hasFocus
-                  ? Colors.white.withValues(alpha: 0.65)
-                  : Colors.white.withValues(alpha: 0.28),
-              width: 1.1,
-            ),
-            boxShadow: hasFocus
-                ? [
-                    BoxShadow(
-                      color: Colors.white.withValues(alpha: 0.16),
-                      blurRadius: 16,
-                      spreadRadius: 0,
-                    ),
-                  ]
-                : null,
-          ),
-          child: Row(
-            children: [
-              const SizedBox(width: 12),
-              Icon(
-                Icons.search_rounded,
-                size: 16,
-                color: hasFocus ? Colors.white : Colors.white70,
+                  ? Colors.white.withValues(alpha: 0.22)
+                  : Colors.white.withValues(alpha: 0.12),
+              borderRadius: AppRadius.borderRadius,
+              border: Border.all(
+                color: hasFocus
+                    ? Colors.white.withValues(alpha: 0.65)
+                    : Colors.white.withValues(alpha: 0.28),
+                width: 1.1,
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                  key: const ValueKey('top-search-field'),
-                  controller: _queryController,
-                  focusNode: _focusNode,
-                  onTap: () {
-                    if (!_isDropdownOpen) {
-                      _openDropdown();
-                    }
-                  },
-                  onChanged: _onQueryChanged,
-                  onSubmitted: (_) {
-                    _search();
-                    _rememberQuery();
-                  },
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                  decoration: const InputDecoration(
-                    hintText: '搜索电影、剧集与人物...',
-                    hintStyle: TextStyle(color: Colors.white70, fontSize: 12),
-                    isDense: true,
-                    filled: false,
-                    fillColor: Colors.transparent,
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    disabledBorder: InputBorder.none,
-                    errorBorder: InputBorder.none,
-                    focusedErrorBorder: InputBorder.none,
-                    contentPadding: EdgeInsets.symmetric(vertical: 8),
+              boxShadow: hasFocus
+                  ? [
+                      BoxShadow(
+                        color: Colors.white.withValues(alpha: 0.16),
+                        blurRadius: 16,
+                        spreadRadius: 0,
+                      ),
+                    ]
+                  : null,
+            ),
+            child: Row(
+              children: [
+                const SizedBox(width: 12),
+                Icon(
+                  Icons.search_rounded,
+                  size: 16,
+                  color: hasFocus ? Colors.white : Colors.white70,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    key: const ValueKey('top-search-field'),
+                    controller: _queryController,
+                    focusNode: _focusNode,
+                    onTap: () {
+                      if (!_isDropdownOpen) {
+                        _openDropdown();
+                      }
+                    },
+                    onChanged: _onQueryChanged,
+                    onSubmitted: (_) {
+                      _search();
+                      _rememberQuery();
+                    },
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    decoration: const InputDecoration(
+                      hintText: '搜索电影、剧集与人物...',
+                      hintStyle: TextStyle(color: Colors.white70, fontSize: 12),
+                      isDense: true,
+                      filled: false,
+                      fillColor: Colors.transparent,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      disabledBorder: InputBorder.none,
+                      errorBorder: InputBorder.none,
+                      focusedErrorBorder: InputBorder.none,
+                      contentPadding: EdgeInsets.symmetric(vertical: 8),
+                    ),
                   ),
                 ),
-              ),
-              if (_hasQuery)
-                Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    borderRadius: AppRadius.borderRadius,
-                    onTap: () {
-                      _queryController.clear();
-                      _onQueryChanged('');
-                    },
-                    child: const Padding(
-                      padding: EdgeInsets.all(6),
-                      child: Icon(
-                        Icons.close_rounded,
-                        size: 14,
-                        color: Colors.white70,
+                if (_hasQuery)
+                  Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: AppRadius.borderRadius,
+                      onTap: () {
+                        _queryController.clear();
+                        _onQueryChanged('');
+                      },
+                      child: const Padding(
+                        padding: EdgeInsets.all(6),
+                        child: Icon(
+                          Icons.close_rounded,
+                          size: 14,
+                          color: Colors.white70,
+                        ),
                       ),
                     ),
+                  )
+                else
+                  const Padding(
+                    padding: EdgeInsets.only(right: 8),
+                    child: _ShortcutBadge(label: 'Ctrl K'),
                   ),
-                )
-              else
-                const Padding(
-                  padding: EdgeInsets.only(right: 8),
-                  child: _ShortcutBadge(label: 'Ctrl K'),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
-    ),
-  );
-}
+    );
+  }
 }
 
 /// VisionOS Liquid Glass dropdown overlay panel.

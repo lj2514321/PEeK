@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:embyplayer/src/core/storage/media_cache_store.dart';
 import 'package:embyplayer/src/features/servers/data/media_library_service.dart';
-import 'package:embyplayer/src/features/servers/domain/media_item.dart';
-import 'package:embyplayer/src/features/servers/domain/remote_search_result.dart';
-import 'package:embyplayer/src/features/servers/domain/server.dart';
+import 'package:embyplayer/src/core/domain/media_item.dart';
+import 'package:embyplayer/src/core/domain/remote_search_result.dart';
+import 'package:embyplayer/src/core/domain/server.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -549,6 +549,76 @@ void main() {
 
     expect(requests, hasLength(2));
     expect(cache.clearCount, 1);
+  });
+
+  test(
+    'a batch reports failed items instead of failing the whole batch',
+    () async {
+      final cache = _TrackingCacheStore();
+      final dio = Dio()
+        ..interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              if (options.uri.path.endsWith('/broken')) {
+                handler.reject(
+                  DioException(
+                    requestOptions: options,
+                    response: Response<void>(
+                      requestOptions: options,
+                      statusCode: 500,
+                    ),
+                  ),
+                );
+              } else {
+                handler.resolve(
+                  Response<void>(requestOptions: options, statusCode: 204),
+                );
+              }
+            },
+          ),
+        );
+
+      final result = await MediaLibraryService(dio, cache).setFavoriteForItems(
+        account,
+        ['ok-1', 'broken', 'ok-2'],
+        favorite: true,
+      );
+
+      expect(result.isComplete, isFalse);
+      expect(result.succeededIds, {'ok-1', 'ok-2'});
+      expect(result.failedIds, ['broken']);
+      expect(result.succeededCount, 2);
+      expect(result.error, isA<MediaLibraryException>());
+      // The successes were written; the cache is still cleared exactly once.
+      expect(cache.clearCount, 1);
+    },
+  );
+
+  test('a single-item write still throws on failure', () async {
+    final dio = Dio()
+      ..interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            handler.reject(
+              DioException(
+                requestOptions: options,
+                response: Response<void>(
+                  requestOptions: options,
+                  statusCode: 500,
+                ),
+              ),
+            );
+          },
+        ),
+      );
+
+    await expectLater(
+      MediaLibraryService(
+        dio,
+        _TrackingCacheStore(),
+      ).setFavorite(account, 'movie-id', favorite: true),
+      throwsA(isA<MediaLibraryException>()),
+    );
   });
 
   test('loads rich item details including backdrop metadata', () async {
@@ -1436,6 +1506,53 @@ void main() {
     expect(items[0].name, '黑客帝国 1');
     expect(items[1].name, '黑客帝国 2');
   });
+
+  test(
+    'fetchMediaForDedupe paginates and marks incomplete if a later page fails',
+    () async {
+      final dio = Dio()
+        ..interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              final startIndex = options.uri.queryParameters['StartIndex'];
+              if (startIndex == '0') {
+                handler.resolve(
+                  Response<Map<String, dynamic>>(
+                    requestOptions: options,
+                    statusCode: 200,
+                    data: {
+                      'TotalRecordCount': 2,
+                      'Items': const [
+                        {'Id': 'm-1', 'Name': 'First Movie', 'Type': 'Movie'},
+                      ],
+                    },
+                  ),
+                );
+              } else {
+                handler.reject(
+                  DioException(
+                    requestOptions: options,
+                    response: Response<void>(
+                      requestOptions: options,
+                      statusCode: 500,
+                    ),
+                  ),
+                );
+              }
+            },
+          ),
+        );
+
+      final result = await MediaLibraryService(
+        dio,
+      ).fetchMediaForDedupe(account);
+
+      expect(result.isComplete, isFalse);
+      expect(result.expectedTotalCount, 2);
+      expect(result.items.map((e) => e.id).toList(), ['m-1']);
+      expect(result.error, isA<MediaLibraryException>());
+    },
+  );
 }
 
 class _TrackingCacheStore implements MediaCacheStore {

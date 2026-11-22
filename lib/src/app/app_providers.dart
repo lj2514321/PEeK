@@ -1,4 +1,6 @@
 import 'package:embyplayer/src/core/network/network_providers.dart';
+import 'package:embyplayer/src/features/auth/data/quick_connect_service.dart';
+import 'package:embyplayer/src/features/danmaku/data/dandanplay_service.dart';
 import 'package:embyplayer/src/features/home/data/home_feed_service.dart';
 import 'package:embyplayer/src/features/local_library/data/local_media_library_service.dart';
 import 'package:embyplayer/src/features/local_library/data/local_media_library_store.dart';
@@ -6,6 +8,8 @@ import 'package:embyplayer/src/features/player/data/playback_diagnostic_log.dart
 import 'package:embyplayer/src/features/player/data/playback_preparation_service.dart';
 import 'package:embyplayer/src/features/player/data/playback_service.dart';
 import 'package:embyplayer/src/features/player/data/playback_settings_store.dart';
+import 'package:embyplayer/src/features/scrobble/data/bangumi_scrobble_service.dart';
+import 'package:embyplayer/src/features/scrobble/data/bangumi_store.dart';
 import 'package:embyplayer/src/features/servers/data/media_library_service.dart';
 import 'package:embyplayer/src/features/servers/data/server_authentication_service.dart';
 import 'package:embyplayer/src/features/servers/data/server_discovery_service.dart';
@@ -15,6 +19,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 final serverDiscoveryProvider = Provider<ServerDiscoveryService>((ref) {
   return ServerDiscoveryService(ref.watch(dioProvider));
+});
+
+final quickConnectServiceProvider = Provider<QuickConnectService>((ref) {
+  return QuickConnectService(ref.watch(dioProvider));
 });
 
 final localMediaLibraryStoreProvider = Provider<LocalMediaLibraryStore>((ref) {
@@ -67,4 +75,16 @@ final serverAuthenticationProvider = Provider<ServerAuthenticationService>((
     ref.watch(dioProvider),
     ref.watch(secureTokenStoreProvider),
   );
+});
+
+final dandanPlayServiceProvider = Provider<DandanPlayService>((ref) {
+  return DandanPlayService(ref.watch(dioProvider));
+});
+
+final bangumiScrobbleServiceProvider = Provider<BangumiScrobbleService>((ref) {
+  return BangumiScrobbleService(ref.watch(dioProvider));
+});
+
+final bangumiStoreProvider = Provider<BangumiStore>((ref) {
+  return BangumiStore(tokenStore: ref.watch(secureTokenStoreProvider));
 });

@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
 class DanmakuItem {
   const DanmakuItem({
@@ -91,7 +92,8 @@ class DandanPlayService {
         }
       }
       return const [];
-    } catch (_) {
+    } catch (error) {
+      debugPrint('[dandanplay] searchEpisodes failed: $error');
       return const [];
     }
   }
@@ -119,7 +121,8 @@ class DandanPlayService {
         }
       }
       return const [];
-    } catch (_) {
+    } catch (error) {
+      debugPrint('[dandanplay] fetchComments failed: $error');
       return const [];
     }
   }

@@ -60,6 +60,42 @@ void main() {
     await subscription.cancel();
     await coordinator.dispose();
   });
+
+  test('a new token is not silenced by an unacknowledged one', () async {
+    final coordinator = SessionExpiryCoordinator();
+    final events = <SessionExpiryEvent>[];
+    final subscription = coordinator.events.listen(events.add);
+
+    coordinator.notify('old-token');
+    coordinator.notify('new-token');
+
+    expect(events, hasLength(2));
+    expect(events.first.matches('old-token'), isTrue);
+    expect(events.last.matches('new-token'), isTrue);
+
+    await subscription.cancel();
+    await coordinator.dispose();
+  });
+
+  test('releases an unacknowledged token after the timeout', () async {
+    final coordinator = SessionExpiryCoordinator(
+      pendingTimeout: const Duration(milliseconds: 20),
+    );
+    final events = <SessionExpiryEvent>[];
+    final subscription = coordinator.events.listen(events.add);
+
+    coordinator.notify('secret');
+    coordinator.notify('secret');
+    expect(events, hasLength(1));
+
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+
+    coordinator.notify('secret');
+    expect(events, hasLength(2));
+
+    await subscription.cancel();
+    await coordinator.dispose();
+  });
 }
 
 class _StatusAdapter implements HttpClientAdapter {

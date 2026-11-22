@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:embyplayer/src/app/theme.dart';
-import 'package:embyplayer/src/features/servers/data/media_library_service.dart';
+import 'package:embyplayer/src/core/presentation/app_theme.dart';
+import 'package:embyplayer/src/features/auth/domain/quick_connect.dart';
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
@@ -13,7 +13,7 @@ class QuickConnectDialog extends StatefulWidget {
   });
 
   final Uri serverUri;
-  final MediaLibraryService service;
+  final QuickConnectClient service;
 
   @override
   State<QuickConnectDialog> createState() => _QuickConnectDialogState();
@@ -149,11 +149,14 @@ class _QuickConnectDialogState extends State<QuickConnectDialog> {
                   color: Colors.white,
                   borderRadius: AppRadius.borderCard,
                 ),
-                child: QrImageView(
-                  data: qrData,
-                  version: QrVersions.auto,
-                  size: 180.0,
-                  backgroundColor: Colors.white,
+                child: SizedBox.square(
+                  dimension: 180.0,
+                  child: QrImageView(
+                    data: qrData,
+                    version: QrVersions.auto,
+                    size: 180.0,
+                    backgroundColor: Colors.white,
+                  ),
                 ),
               ),
               const SizedBox(height: 16),

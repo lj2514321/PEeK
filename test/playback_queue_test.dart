@@ -1,5 +1,5 @@
 import 'package:embyplayer/src/features/player/domain/playback_queue.dart';
-import 'package:embyplayer/src/features/servers/domain/media_item.dart';
+import 'package:embyplayer/src/core/domain/media_item.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

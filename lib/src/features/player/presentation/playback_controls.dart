@@ -1,14 +1,14 @@
 import 'dart:ui';
 
-import 'package:embyplayer/src/app/glass.dart';
-import 'package:embyplayer/src/app/theme.dart';
+import 'package:embyplayer/src/core/presentation/app_glass.dart';
+import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/core/presentation/peek_border_beam.dart';
 import 'package:embyplayer/src/core/presentation/peek_keycap_badge.dart';
 import 'package:embyplayer/src/core/presentation/peek_magnetic_button.dart';
 import 'package:embyplayer/src/core/presentation/peek_spring.dart';
-import 'package:embyplayer/src/features/player/domain/playback_plan.dart';
-import 'package:embyplayer/src/features/player/domain/playback_settings.dart';
-import 'package:embyplayer/src/features/servers/domain/media_item.dart';
+import 'package:embyplayer/src/core/domain/playback_plan.dart';
+import 'package:embyplayer/src/core/domain/playback_settings.dart';
+import 'package:embyplayer/src/core/domain/media_item.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:window_manager/window_manager.dart';

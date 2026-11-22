@@ -1,4 +1,4 @@
-import 'package:embyplayer/src/app/theme.dart';
+import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/core/presentation/peek_glass_dialog.dart';
 import 'package:embyplayer/src/features/scrobble/data/bangumi_scrobble_service.dart';
 import 'package:embyplayer/src/features/scrobble/data/bangumi_store.dart';
@@ -201,7 +201,10 @@ class _BangumiBindingSheetState extends State<BangumiBindingSheet> {
                     ? NetworkImage(profile.avatarUrl)
                     : null,
                 child: profile.avatarUrl.isEmpty
-                    ? const Icon(Icons.person_rounded, color: AppColors.bangumiAccent)
+                    ? const Icon(
+                        Icons.person_rounded,
+                        color: AppColors.bangumiAccent,
+                      )
                     : null,
               ),
               const SizedBox(width: 16),
@@ -360,7 +363,10 @@ class _BangumiBindingSheetState extends State<BangumiBindingSheet> {
             labelStyle: const TextStyle(color: AppColors.textSecondary),
             hintText: '粘贴您的 Bangumi 访问令牌',
             hintStyle: const TextStyle(color: Colors.white24, fontSize: 12),
-            prefixIcon: const Icon(Icons.key_rounded, color: AppColors.bangumiAccent),
+            prefixIcon: const Icon(
+              Icons.key_rounded,
+              color: AppColors.bangumiAccent,
+            ),
             suffixIcon: IconButton(
               icon: Icon(
                 _obscureToken

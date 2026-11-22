@@ -1,7 +1,7 @@
 import 'package:embyplayer/src/features/danmaku/data/dandanplay_service.dart';
 import 'package:embyplayer/src/features/danmaku/presentation/danmaku_overlay.dart';
 import 'package:embyplayer/src/features/danmaku/presentation/danmaku_settings_sheet.dart';
-import 'package:embyplayer/src/features/player/domain/playback_settings.dart';
+import 'package:embyplayer/src/core/domain/playback_settings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

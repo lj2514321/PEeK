@@ -1,17 +1,18 @@
-import 'package:embyplayer/src/app/glass.dart';
-import 'package:embyplayer/src/app/theme.dart';
-import 'package:embyplayer/src/core/network/network_providers.dart';
+import 'package:embyplayer/src/core/presentation/app_glass.dart';
+import 'package:embyplayer/src/core/presentation/app_theme.dart';
+import 'package:embyplayer/src/app/app_providers.dart';
 import 'package:embyplayer/src/core/presentation/peek_media_image.dart';
 import 'package:embyplayer/src/core/presentation/peek_media_poster_card.dart';
 import 'package:embyplayer/src/core/presentation/peek_motion.dart';
 import 'package:embyplayer/src/core/presentation/peek_page_header.dart';
 import 'package:embyplayer/src/core/presentation/peek_smooth_scroll.dart';
+import 'package:embyplayer/src/core/presentation/peek_tab_interfaces.dart';
 import 'package:embyplayer/src/app/app_routes.dart';
 import 'package:embyplayer/src/features/people/domain/actor_favorite.dart';
 import 'package:embyplayer/src/features/people/presentation/actor_favorites_provider.dart';
 import 'package:embyplayer/src/features/servers/data/media_library_service.dart';
-import 'package:embyplayer/src/features/servers/domain/media_item.dart';
-import 'package:embyplayer/src/features/servers/domain/server.dart';
+import 'package:embyplayer/src/core/domain/media_item.dart';
+import 'package:embyplayer/src/core/domain/server.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -33,7 +34,8 @@ class FavoritesPage extends ConsumerStatefulWidget {
   ConsumerState<FavoritesPage> createState() => FavoritesPageState();
 }
 
-class FavoritesPageState extends ConsumerState<FavoritesPage> {
+class FavoritesPageState extends ConsumerState<FavoritesPage>
+    implements PeekScrollableTab {
   static const _pageSize = 60;
 
   final _scrollController = SmoothScrollController();
@@ -87,6 +89,7 @@ class FavoritesPageState extends ConsumerState<FavoritesPage> {
 
   Future<void> refresh() => _loadFavorites(forceRefresh: true);
 
+  @override
   void scrollToTop() {
     if (!_scrollController.hasClients) return;
     final duration = AppMotion.responsive(context, AppMotion.standard);
@@ -703,18 +706,7 @@ String _metadata(MediaItem item) {
   return parts.join(' · ');
 }
 
-String _kindLabel(MediaItemKind kind) {
-  return switch (kind) {
-    MediaItemKind.movie => '电影',
-    MediaItemKind.series => '剧集',
-    MediaItemKind.season => '季',
-    MediaItemKind.episode => '单集',
-    MediaItemKind.video => '视频',
-    MediaItemKind.audio => '音频',
-    MediaItemKind.person => '人物',
-    MediaItemKind.folder => '文件夹',
-  };
-}
+String _kindLabel(MediaItemKind kind) => kind.label;
 
 IconData _kindIcon(MediaItemKind kind) {
   return switch (kind) {

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:embyplayer/src/features/analytics/data/viewing_history_store.dart';
 import 'package:embyplayer/src/features/danmaku/data/dandanplay_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,14 +15,32 @@ void main() {
   });
 
   test('ViewingHistoryStore records viewing history correctly', () async {
-    final store = ViewingHistoryStore();
-    final initialRecords = await store.readRecords();
-    expect(initialRecords, isNotEmpty);
+    final directory = await Directory.systemTemp.createTemp(
+      'peek_viewing_history_',
+    );
+    addTearDown(() => directory.delete(recursive: true));
+    final store = ViewingHistoryStore(directory: directory);
+
+    expect(await store.readRecords(), isEmpty);
 
     await store.recordViewing(minutes: 45, kind: 'movie');
-    final updatedRecords = await store.readRecords();
-    expect(updatedRecords.length, initialRecords.length + 1);
-    expect(updatedRecords.last.minutes, 45);
-    expect(updatedRecords.last.kind, 'movie');
+    final records = await store.readRecords();
+    expect(records, hasLength(1));
+    expect(records.single.minutes, 45);
+    expect(records.single.kind, 'movie');
+  });
+
+  test('ViewingHistoryStore never seeds invented data', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'peek_viewing_history_',
+    );
+    addTearDown(() => directory.delete(recursive: true));
+    await File(
+      '${directory.path}${Platform.pathSeparator}viewing_history_v1.json',
+    ).writeAsString('{not json');
+
+    final store = ViewingHistoryStore(directory: directory);
+
+    expect(await store.readRecords(), isEmpty);
   });
 }

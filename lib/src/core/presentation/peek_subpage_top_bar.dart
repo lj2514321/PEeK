@@ -1,7 +1,7 @@
 import 'dart:ui';
 
-import 'package:embyplayer/src/app/app_chrome.dart';
-import 'package:embyplayer/src/app/theme.dart';
+import 'package:embyplayer/src/core/presentation/app_chrome.dart';
+import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 

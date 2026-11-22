@@ -1,6 +1,6 @@
 import 'package:embyplayer/src/features/player/domain/playback_diagnostics.dart';
-import 'package:embyplayer/src/features/player/domain/playback_plan.dart';
-import 'package:embyplayer/src/features/player/domain/playback_settings.dart';
+import 'package:embyplayer/src/core/domain/playback_plan.dart';
+import 'package:embyplayer/src/core/domain/playback_settings.dart';
 
 typedef PlaybackPropertyReader = Future<String?> Function(String property);
 

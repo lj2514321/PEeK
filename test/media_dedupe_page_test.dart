@@ -1,8 +1,12 @@
+import 'package:dio/dio.dart';
 import 'package:embyplayer/src/app/app_chrome.dart';
+import 'package:embyplayer/src/app/app_providers.dart';
 import 'package:embyplayer/src/app/theme.dart';
+import 'package:embyplayer/src/core/domain/server.dart';
 import 'package:embyplayer/src/features/dedupe/data/duplicate_ignored_store.dart';
 import 'package:embyplayer/src/features/dedupe/presentation/media_dedupe_page.dart';
-import 'package:embyplayer/src/features/servers/domain/media_item.dart';
+import 'package:embyplayer/src/core/domain/media_item.dart';
+import 'package:embyplayer/src/features/servers/data/media_library_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -327,4 +331,68 @@ void main() {
       expect(find.text('盗梦空间 1080p'), findsWidgets);
     },
   );
+
+  testWidgets(
+    'shows incomplete scan warning banner instead of silent empty report when fetch fails',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final account = AuthenticatedServer(
+        server: DiscoveredServer(
+          kind: ServerKind.jellyfin,
+          name: 'Srv',
+          version: '10.11.0',
+          serverId: 'srv-1',
+          apiBaseUri: Uri.parse('http://127.0.0.1:8096'),
+        ),
+        userId: 'user-1',
+        userName: 'Tester',
+        deviceId: 'dev-1',
+        accessToken: 'tok-1',
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            duplicateIgnoredStoreProvider.overrideWithValue(
+              MemoryDuplicateIgnoredStore(),
+            ),
+            mediaLibraryProvider.overrideWithValue(
+              _IncompleteDedupeLibraryService(),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.dark(),
+            home: MediaDedupePage(account: account),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('扫描未完全完成'), findsOneWidget);
+      expect(find.text('重试扫描'), findsOneWidget);
+    },
+  );
+}
+
+class _IncompleteDedupeLibraryService extends MediaLibraryService {
+  _IncompleteDedupeLibraryService() : super(Dio());
+
+  @override
+  Future<DedupeFetchResult> fetchMediaForDedupe(
+    AuthenticatedServer account, {
+    String? parentId,
+    void Function(int loaded, int total)? onProgress,
+  }) async {
+    return const DedupeFetchResult(
+      items: [],
+      expectedTotalCount: 500,
+      isComplete: false,
+      error: MediaLibraryException('模拟断连'),
+    );
+  }
 }

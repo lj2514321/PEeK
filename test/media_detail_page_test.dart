@@ -3,13 +3,13 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:embyplayer/src/app/glass.dart';
 import 'package:embyplayer/src/app/theme.dart';
-import 'package:embyplayer/src/core/network/network_providers.dart';
+import 'package:embyplayer/src/app/app_providers.dart';
 import 'package:embyplayer/src/core/presentation/peek_motion.dart';
 import 'package:embyplayer/src/features/details/presentation/detail_hero_layout.dart';
 import 'package:embyplayer/src/features/details/presentation/media_detail_page.dart';
 import 'package:embyplayer/src/features/servers/data/media_library_service.dart';
-import 'package:embyplayer/src/features/servers/domain/media_item.dart';
-import 'package:embyplayer/src/features/servers/domain/server.dart';
+import 'package:embyplayer/src/core/domain/media_item.dart';
+import 'package:embyplayer/src/core/domain/server.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -325,7 +325,10 @@ void main() {
             )
             .first,
       );
-      expect(belowHeroPadding.padding, const EdgeInsets.fromLTRB(24, 24, 24, 64));
+      expect(
+        belowHeroPadding.padding,
+        const EdgeInsets.fromLTRB(24, 24, 24, 64),
+      );
 
       // Scrolling down smoothly shifts the unified stage backdrop upward.
       final stagePositionedFinder = find.descendant(
@@ -378,7 +381,8 @@ void main() {
             sharedPoster: const ColoredBox(color: Color(0xFF3366AA)),
             transitionDuration: const Duration(milliseconds: 440),
             reverseTransitionDuration: const Duration(milliseconds: 340),
-            builder: (_) => MediaDetailPage(account: account, initialItem: item),
+            builder: (_) =>
+                MediaDetailPage(account: account, initialItem: item),
           ),
         ),
       );
@@ -386,7 +390,9 @@ void main() {
 
       // Scroll far past the hero poster (680px > poster bottom 616px).
       final scrollView = find.byType(CustomScrollView);
-      final scrollable = tester.widget<CustomScrollView>(scrollView).controller!;
+      final scrollable = tester
+          .widget<CustomScrollView>(scrollView)
+          .controller!;
       scrollable.jumpTo(680);
       await tester.pump();
       expect(scrollable.offset, greaterThanOrEqualTo(600));

@@ -1,5 +1,5 @@
-import 'package:embyplayer/src/features/servers/domain/media_item.dart';
-import 'package:embyplayer/src/features/servers/domain/server.dart';
+import 'package:embyplayer/src/core/domain/media_item.dart';
+import 'package:embyplayer/src/core/domain/server.dart';
 
 /// Clean parser class for transforming Jellyfin/Emby DTOs to MediaItem objects.
 class EmbyMediaItemParser {

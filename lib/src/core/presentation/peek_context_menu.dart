@@ -1,4 +1,4 @@
-import 'package:embyplayer/src/app/theme.dart';
+import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:flutter/material.dart';
 
 /// Context menu item entry model.
@@ -45,9 +45,9 @@ class PeekContextMenuRegion extends StatelessWidget {
       elevation: 16,
       color: const Color(0xEC0F111E),
       surfaceTintColor: Colors.transparent,
-      shadowColor: const Color(0x4D4A90E2),
+      shadowColor: Colors.black.withValues(alpha: 0.48),
       shape: RoundedRectangleBorder(
-        borderRadius: AppRadius.borderRadius,
+        borderRadius: AppRadius.borderMenu,
         side: BorderSide(
           color: Colors.white.withValues(alpha: 0.22),
           width: 1.2,

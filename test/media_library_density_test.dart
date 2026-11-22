@@ -1,10 +1,10 @@
 import 'package:dio/dio.dart';
 import 'package:embyplayer/src/app/theme.dart';
-import 'package:embyplayer/src/core/network/network_providers.dart';
+import 'package:embyplayer/src/app/app_providers.dart';
 import 'package:embyplayer/src/features/library/presentation/media_library_page.dart';
 import 'package:embyplayer/src/features/servers/data/media_library_service.dart';
-import 'package:embyplayer/src/features/servers/domain/media_item.dart';
-import 'package:embyplayer/src/features/servers/domain/server.dart';
+import 'package:embyplayer/src/core/domain/media_item.dart';
+import 'package:embyplayer/src/core/domain/server.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,11 +18,7 @@ class _FakeLibraryService extends MediaLibraryService {
     bool forceRefresh = false,
   }) async {
     return [
-      const MediaItem(
-        id: 'lib-1',
-        name: '电影库',
-        kind: MediaItemKind.folder,
-      ),
+      const MediaItem(id: 'lib-1', name: '电影库', kind: MediaItemKind.folder),
     ];
   }
 
@@ -47,11 +43,8 @@ class _FakeLibraryService extends MediaLibraryService {
     return MediaPage(
       items: List.generate(
         30,
-        (i) => MediaItem(
-          id: 'movie-$i',
-          name: '电影 $i',
-          kind: MediaItemKind.video,
-        ),
+        (i) =>
+            MediaItem(id: 'movie-$i', name: '电影 $i', kind: MediaItemKind.video),
       ),
       totalRecordCount: 30,
       nextStartIndex: 30,
@@ -74,7 +67,9 @@ void main() {
     accessToken: 'token-1',
   );
 
-  testWidgets('MediaLibraryPage density switching updates card sizes', (tester) async {
+  testWidgets('MediaLibraryPage density switching updates card sizes', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(1920, 1080);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -88,10 +83,7 @@ void main() {
         child: MaterialApp(
           theme: AppTheme.dark(),
           home: Scaffold(
-            body: MediaLibraryPage(
-              account: account,
-              onGoHome: () {},
-            ),
+            body: MediaLibraryPage(account: account, onGoHome: () {}),
           ),
         ),
       ),

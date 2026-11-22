@@ -1,11 +1,13 @@
-import 'package:embyplayer/src/app/theme.dart';
+import 'package:embyplayer/src/app/app_providers.dart';
+import 'package:embyplayer/src/core/domain/server.dart';
 import 'package:embyplayer/src/core/network/network_providers.dart';
+import 'package:embyplayer/src/core/presentation/app_theme.dart';
+import 'package:embyplayer/src/core/presentation/peek_glass_dialog.dart';
 import 'package:embyplayer/src/core/presentation/peek_motion.dart';
+import 'package:embyplayer/src/features/auth/domain/quick_connect.dart';
 import 'package:embyplayer/src/features/auth/presentation/quick_connect_dialog.dart';
-import 'package:embyplayer/src/features/servers/data/media_library_service.dart';
 import 'package:embyplayer/src/features/servers/data/server_authentication_service.dart';
 import 'package:embyplayer/src/features/servers/data/server_discovery_service.dart';
-import 'package:embyplayer/src/features/servers/domain/server.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -54,22 +56,20 @@ class _AddServerDialogState extends ConsumerState<AddServerDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      insetPadding: const EdgeInsets.all(24),
-      titlePadding: const EdgeInsets.fromLTRB(28, 26, 28, 0),
-      contentPadding: const EdgeInsets.fromLTRB(28, 22, 28, 8),
-      actionsPadding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-      title: const _DialogTitle(
-        step: '步骤 1 / 2',
-        icon: Icons.add_link_rounded,
-        title: '添加媒体服务器',
-      ),
-      content: SizedBox(
-        width: 480,
+    return PeekGlassDialog(
+      maxWidth: 536,
+      padding: const EdgeInsets.fromLTRB(28, 26, 28, 20),
+      child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            const _DialogTitle(
+              step: '步骤 1 / 2',
+              icon: Icons.add_link_rounded,
+              title: '添加媒体服务器',
+            ),
+            const SizedBox(height: 22),
             const Text(
               '输入 Jellyfin 或 Emby 的访问地址。我们会自动识别服务类型与 API 路径。',
               style: TextStyle(color: AppColors.textSecondary, height: 1.55),
@@ -96,25 +96,32 @@ class _AddServerDialogState extends ConsumerState<AddServerDialog> {
               const SizedBox(height: 14),
               InlineFormError(message: _error!),
             ],
+            const SizedBox(height: 24),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: _loading
+                      ? null
+                      : () => Navigator.of(context).pop(),
+                  child: const Text('取消'),
+                ),
+                const SizedBox(width: 10),
+                FilledButton.icon(
+                  onPressed: _loading ? null : _discover,
+                  icon: _loading
+                      ? const SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.arrow_forward_rounded),
+                  label: Text(_loading ? '正在检测' : '检测并继续'),
+                ),
+              ],
+            ),
           ],
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: _loading ? null : () => Navigator.of(context).pop(),
-          child: const Text('取消'),
-        ),
-        FilledButton.icon(
-          onPressed: _loading ? null : _discover,
-          icon: _loading
-              ? const SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.arrow_forward_rounded),
-          label: Text(_loading ? '正在检测' : '检测并继续'),
-        ),
-      ],
     );
   }
 }
@@ -186,7 +193,7 @@ class _LoginDialogState extends ConsumerState<LoginDialog> {
         context: context,
         builder: (context) => QuickConnectDialog(
           serverUri: widget.server.apiBaseUri,
-          service: ref.read(mediaLibraryProvider),
+          service: ref.read(quickConnectServiceProvider),
         ),
       );
 
@@ -218,23 +225,21 @@ class _LoginDialogState extends ConsumerState<LoginDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      insetPadding: const EdgeInsets.all(24),
-      titlePadding: const EdgeInsets.fromLTRB(28, 26, 28, 0),
-      contentPadding: const EdgeInsets.fromLTRB(28, 22, 28, 8),
-      actionsPadding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-      title: _DialogTitle(
-        step: '步骤 2 / 2',
-        icon: Icons.lock_open_rounded,
-        title: '登录 ${widget.server.name}',
-      ),
-      content: SizedBox(
-        width: 480,
+    return PeekGlassDialog(
+      maxWidth: 536,
+      padding: const EdgeInsets.fromLTRB(28, 26, 28, 20),
+      child: SingleChildScrollView(
         child: AutofillGroup(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              _DialogTitle(
+                step: '步骤 2 / 2',
+                icon: Icons.lock_open_rounded,
+                title: '登录 ${widget.server.name}',
+              ),
+              const SizedBox(height: 22),
               _ServerBadge(server: widget.server),
               const SizedBox(height: 24),
               TextField(
@@ -299,31 +304,39 @@ class _LoginDialogState extends ConsumerState<LoginDialog> {
                   ),
                 ],
               ),
+              const SizedBox(height: 24),
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 10,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: _loading ? null : _openQuickConnect,
+                    icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
+                    label: const Text('Quick Connect 扫码登录'),
+                  ),
+                  TextButton(
+                    onPressed: _loading
+                        ? null
+                        : () => Navigator.of(context).pop(),
+                    child: const Text('返回'),
+                  ),
+                  FilledButton.icon(
+                    onPressed: _loading ? null : _login,
+                    icon: _loading
+                        ? const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.login_rounded),
+                    label: Text(_loading ? '正在登录' : '安全登录'),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
       ),
-      actions: [
-        OutlinedButton.icon(
-          onPressed: _loading ? null : _openQuickConnect,
-          icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
-          label: const Text('Quick Connect 扫码登录'),
-        ),
-        TextButton(
-          onPressed: _loading ? null : () => Navigator.of(context).pop(),
-          child: const Text('返回'),
-        ),
-        FilledButton.icon(
-          onPressed: _loading ? null : _login,
-          icon: _loading
-              ? const SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.login_rounded),
-          label: Text(_loading ? '正在登录' : '安全登录'),
-        ),
-      ],
     );
   }
 }

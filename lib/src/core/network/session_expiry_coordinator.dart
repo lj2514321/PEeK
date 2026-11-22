@@ -3,24 +3,48 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 
 class SessionExpiryCoordinator {
+  SessionExpiryCoordinator({this.pendingTimeout = const Duration(seconds: 20)});
+
   final _events = StreamController<SessionExpiryEvent>.broadcast(sync: true);
   String? _pendingToken;
+  Timer? _pendingTimer;
+
+  /// How long a pending token may suppress duplicates before it is released.
+  ///
+  /// The player window runs its own provider scope, so a 401 there reaches a
+  /// coordinator nobody listens to. Without this timer that token would stay
+  /// pending for the life of the process and every later expiry — including one
+  /// for a freshly issued token — would be dropped.
+  final Duration pendingTimeout;
 
   Stream<SessionExpiryEvent> get events => _events.stream;
 
   void notify(String accessToken) {
-    if (accessToken.isEmpty || _pendingToken != null || _events.isClosed) {
-      return;
-    }
+    if (accessToken.isEmpty || _events.isClosed) return;
+    // Concurrent failures for the *same* token collapse into one logout. A
+    // different token is a different session and must not be silenced by a
+    // stale pending one.
+    if (_pendingToken == accessToken) return;
     _pendingToken = accessToken;
+    _pendingTimer?.cancel();
+    _pendingTimer = Timer(pendingTimeout, () {
+      if (_pendingToken == accessToken) _pendingToken = null;
+    });
     _events.add(SessionExpiryEvent._(accessToken));
   }
 
   void acknowledge(SessionExpiryEvent event) {
-    if (_pendingToken == event._accessToken) _pendingToken = null;
+    if (_pendingToken != event._accessToken) return;
+    _pendingToken = null;
+    _pendingTimer?.cancel();
+    _pendingTimer = null;
   }
 
-  Future<void> dispose() => _events.close();
+  Future<void> dispose() {
+    _pendingTimer?.cancel();
+    _pendingTimer = null;
+    return _events.close();
+  }
 }
 
 class SessionExpiryEvent {

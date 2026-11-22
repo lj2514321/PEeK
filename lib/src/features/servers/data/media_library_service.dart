@@ -1,25 +1,40 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:embyplayer/src/core/domain/external_id_info.dart';
+import 'package:embyplayer/src/core/domain/media_item.dart';
+import 'package:embyplayer/src/core/domain/media_library_exception.dart';
+import 'package:embyplayer/src/core/domain/media_library_filters.dart';
+import 'package:embyplayer/src/core/domain/media_page.dart';
+import 'package:embyplayer/src/core/domain/remote_search_result.dart';
+import 'package:embyplayer/src/core/domain/server.dart';
+import 'package:embyplayer/src/core/network/emby_api_helpers.dart';
 import 'package:embyplayer/src/core/storage/media_cache_store.dart';
 import 'package:embyplayer/src/core/utils/pinyin_matcher.dart';
+import 'package:embyplayer/src/features/auth/data/quick_connect_service.dart';
+import 'package:embyplayer/src/features/auth/domain/quick_connect.dart';
 import 'package:embyplayer/src/features/servers/data/emby_media_item_parser.dart';
-import 'package:embyplayer/src/features/servers/domain/external_id_info.dart';
-import 'package:embyplayer/src/features/servers/domain/media_item.dart';
-import 'package:embyplayer/src/features/servers/domain/remote_search_result.dart';
-import 'package:embyplayer/src/features/servers/domain/server.dart';
+import 'package:embyplayer/src/features/servers/domain/media_library_models.dart';
 
-class MediaLibraryService {
+export 'package:embyplayer/src/core/domain/media_library_exception.dart';
+export 'package:embyplayer/src/core/domain/media_library_filters.dart';
+export 'package:embyplayer/src/core/domain/media_page.dart';
+export 'package:embyplayer/src/features/auth/domain/quick_connect.dart';
+export 'package:embyplayer/src/features/servers/domain/media_library_models.dart';
+
+class MediaLibraryService implements QuickConnectClient {
   MediaLibraryService(
     this._dio, [
     MediaCacheStore? cache,
     DateTime Function()? clock,
   ]) : _cache = cache ?? MemoryMediaCacheStore(),
-       _clock = clock ?? DateTime.now;
+       _clock = clock ?? DateTime.now,
+       _quickConnect = QuickConnectService(_dio);
 
   final Dio _dio;
   final MediaCacheStore _cache;
   final DateTime Function() _clock;
+  final QuickConnectService _quickConnect;
   final Set<String> _refreshingCacheKeys = {};
 
   static const _libraryCacheAge = Duration(minutes: 30);
@@ -151,10 +166,27 @@ class MediaLibraryService {
     String? parentId,
     void Function(int loaded, int total)? onProgress,
   }) async {
+    final result = await fetchMediaForDedupe(
+      account,
+      parentId: parentId,
+      onProgress: onProgress,
+    );
+    return result.items;
+  }
+
+  /// Fetches all library items for duplicate detection and reports whether all
+  /// pages loaded without interruption.
+  Future<DedupeFetchResult> fetchMediaForDedupe(
+    AuthenticatedServer account, {
+    String? parentId,
+    void Function(int loaded, int total)? onProgress,
+  }) async {
     final allItems = <MediaItem>[];
     var startIndex = 0;
     const pageSize = 300;
     int totalCount = 1;
+    MediaLibraryException? error;
+    var isComplete = true;
 
     try {
       while (startIndex < totalCount) {
@@ -192,11 +224,23 @@ class MediaLibraryService {
 
         if (page.items.isEmpty) break;
       }
-    } catch (_) {
-      // Return whatever loaded so far if server times out or disconnects
+    } on MediaLibraryException catch (e) {
+      isComplete = false;
+      error = e;
+    } on DioException catch (e) {
+      isComplete = false;
+      error = _mapDioException(e);
+    } catch (e) {
+      isComplete = false;
+      error = MediaLibraryException('媒体查重扫描中断：$e');
     }
 
-    return allItems;
+    return DedupeFetchResult(
+      items: List.unmodifiable(allItems),
+      expectedTotalCount: totalCount,
+      isComplete: isComplete,
+      error: error,
+    );
   }
 
   Future<MediaPage> getFavoriteItems(
@@ -449,55 +493,15 @@ class MediaLibraryService {
     }
   }
 
-  Future<QuickConnectInitResult?> initiateQuickConnect(Uri serverUri) async {
-    final uri = _appendPath(serverUri, 'QuickConnect/Initiate');
-    try {
-      final response = await _dio.post<Map<String, dynamic>>(
-        uri.toString(),
-        options: Options(
-          headers: const {
-            'Authorization':
-                'MediaBrowser Client="PEeK", Device="Windows", DeviceId="quickconnect-client", Version="0.1.0"',
-            'X-Emby-Authorization':
-                'MediaBrowser Client="PEeK", Device="Windows", DeviceId="quickconnect-client", Version="0.1.0"',
-          },
-        ),
-      );
-      if (response.data is Map<String, dynamic>) {
-        return QuickConnectInitResult.fromJson(response.data!);
-      }
-      return null;
-    } catch (_) {
-      return null;
-    }
-  }
+  @override
+  Future<QuickConnectInitResult?> initiateQuickConnect(Uri serverUri) =>
+      _quickConnect.initiateQuickConnect(serverUri);
 
+  @override
   Future<QuickConnectStateResult?> checkQuickConnectState(
     Uri serverUri,
     String secret,
-  ) async {
-    final uri = _appendPath(serverUri, 'QuickConnect/Connect');
-    try {
-      final response = await _dio.get<Map<String, dynamic>>(
-        uri.toString(),
-        queryParameters: {'secret': secret},
-        options: Options(
-          headers: const {
-            'Authorization':
-                'MediaBrowser Client="PEeK", Device="Windows", DeviceId="quickconnect-client", Version="0.1.0"',
-            'X-Emby-Authorization':
-                'MediaBrowser Client="PEeK", Device="Windows", DeviceId="quickconnect-client", Version="0.1.0"',
-          },
-        ),
-      );
-      if (response.data is Map<String, dynamic>) {
-        return QuickConnectStateResult.fromJson(response.data!);
-      }
-      return null;
-    } catch (_) {
-      return null;
-    }
-  }
+  ) => _quickConnect.checkQuickConnectState(serverUri, secret);
 
   Future<MediaPage> getItemsForPerson(
     AuthenticatedServer account, {
@@ -896,19 +900,25 @@ class MediaLibraryService {
     AuthenticatedServer account,
     String itemId, {
     required bool favorite,
-  }) {
-    return setFavoriteForItems(account, [itemId], favorite: favorite);
+  }) async {
+    final result = await setFavoriteForItems(account, [
+      itemId,
+    ], favorite: favorite);
+    final error = result.error;
+    if (error != null) throw error;
   }
 
   Future<void> setPlayed(
     AuthenticatedServer account,
     String itemId, {
     required bool played,
-  }) {
-    return setPlayedForItems(account, [itemId], played: played);
+  }) async {
+    final result = await setPlayedForItems(account, [itemId], played: played);
+    final error = result.error;
+    if (error != null) throw error;
   }
 
-  Future<void> setFavoriteForItems(
+  Future<BatchUpdateResult> setFavoriteForItems(
     AuthenticatedServer account,
     Iterable<String> itemIds, {
     required bool favorite,
@@ -921,7 +931,7 @@ class MediaLibraryService {
     );
   }
 
-  Future<void> setPlayedForItems(
+  Future<BatchUpdateResult> setPlayedForItems(
     AuthenticatedServer account,
     Iterable<String> itemIds, {
     required bool played,
@@ -934,36 +944,46 @@ class MediaLibraryService {
     );
   }
 
-  Future<void> _setUserItemsState(
+  Future<BatchUpdateResult> _setUserItemsState(
     AuthenticatedServer account,
     Iterable<String> itemIds, {
     required String pathSegment,
     required bool enabled,
   }) async {
     final ids = itemIds.where((id) => id.isNotEmpty).toSet().toList();
-    if (ids.isEmpty) return;
+    if (ids.isEmpty) {
+      return const BatchUpdateResult(requestedIds: [], failedIds: []);
+    }
+    final failedIds = <String>[];
+    MediaLibraryException? firstError;
     try {
       for (var start = 0; start < ids.length; start += 4) {
         final end = (start + 4).clamp(0, ids.length);
         await Future.wait(
           ids.sublist(start, end).map((itemId) async {
-            final uri = _appendPath(
-              account.server.apiBaseUri,
-              'Users/${account.userId}/$pathSegment/$itemId',
-            );
-            final options = Options(
-              headers: _authHeaders(account.accessToken, account),
-            );
-            if (enabled) {
-              await _dio.postUri<void>(uri, options: options);
-            } else {
-              await _dio.deleteUri<void>(uri, options: options);
+            try {
+              final uri = _appendPath(
+                account.server.apiBaseUri,
+                'Users/${account.userId}/$pathSegment/$itemId',
+              );
+              final options = Options(
+                headers: _authHeaders(account.accessToken, account),
+              );
+              if (enabled) {
+                await _dio.postUri<void>(uri, options: options);
+              } else {
+                await _dio.deleteUri<void>(uri, options: options);
+              }
+            } on DioException catch (error) {
+              failedIds.add(itemId);
+              firstError ??= _mapDioException(error);
+            } on Object catch (error) {
+              failedIds.add(itemId);
+              firstError ??= MediaLibraryException('批量操作失败：$error');
             }
           }),
         );
       }
-    } on DioException catch (error) {
-      throw _mapDioException(error);
     } finally {
       try {
         await _cache.clear(preserveRecommendations: true);
@@ -971,6 +991,11 @@ class MediaLibraryService {
         // User state is already updated; cache cleanup must not report failure.
       }
     }
+    return BatchUpdateResult(
+      requestedIds: List.unmodifiable(ids),
+      failedIds: List.unmodifiable(failedIds),
+      error: firstError,
+    );
   }
 
   Future<void> deleteItem(AuthenticatedServer account, String itemId) async {
@@ -1303,11 +1328,13 @@ class MediaLibraryService {
     String token, [
     AuthenticatedServer? account,
   ]) {
+    if (account != null && account.accessToken == token) {
+      return EmbyApiHelpers.authenticatedHeaders(account);
+    }
     final deviceId = account?.deviceId ?? '';
-    final kind = account?.server.kind;
-    final scheme = kind == ServerKind.emby ? 'Emby' : 'MediaBrowser';
+    final kind = account?.server.kind ?? ServerKind.jellyfin;
     final authValue = deviceId.isNotEmpty
-        ? '$scheme Client="PEeK", Device="Windows", DeviceId="$deviceId", Version="0.1.0", Token="$token"'
+        ? EmbyApiHelpers.authorizationHeaderValue(kind, deviceId, token: token)
         : 'MediaBrowser Token="$token"';
     return {
       'Authorization': authValue,
@@ -1316,203 +1343,8 @@ class MediaLibraryService {
     };
   }
 
-  Uri _appendPath(Uri base, String path) {
-    return base.replace(
-      pathSegments: [...base.pathSegments, ...path.split('/')],
-    );
-  }
+  Uri _appendPath(Uri base, String path) =>
+      EmbyApiHelpers.appendPath(base, path);
 
-  int? _readInt(Object? value) {
-    return value is num ? value.toInt() : null;
-  }
-}
-
-enum MediaLibrarySort {
-  nameAscending,
-  dateCreatedDescending,
-  productionYearDescending,
-  ratingDescending,
-}
-
-extension MediaLibrarySortApi on MediaLibrarySort {
-  String get label => switch (this) {
-    MediaLibrarySort.nameAscending => '名称 A–Z',
-    MediaLibrarySort.dateCreatedDescending => '最近添加',
-    MediaLibrarySort.productionYearDescending => '上映年份',
-    MediaLibrarySort.ratingDescending => '评分最高',
-  };
-
-  String get apiSortBy => switch (this) {
-    MediaLibrarySort.nameAscending => 'SortName',
-    MediaLibrarySort.dateCreatedDescending => 'DateCreated,SortName',
-    MediaLibrarySort.productionYearDescending => 'ProductionYear,SortName',
-    MediaLibrarySort.ratingDescending => 'CommunityRating,SortName',
-  };
-
-  String get apiSortOrder => switch (this) {
-    MediaLibrarySort.nameAscending => 'Ascending',
-    _ => 'Descending',
-  };
-}
-
-enum MediaLibraryKindFilter { all, movies, series, episodes }
-
-extension MediaLibraryKindFilterApi on MediaLibraryKindFilter {
-  String get label => switch (this) {
-    MediaLibraryKindFilter.all => '全部类型',
-    MediaLibraryKindFilter.movies => '电影',
-    MediaLibraryKindFilter.series => '剧集',
-    MediaLibraryKindFilter.episodes => '单集',
-  };
-
-  String? get apiTypes => switch (this) {
-    MediaLibraryKindFilter.all => null,
-    MediaLibraryKindFilter.movies => 'Movie,Video',
-    MediaLibraryKindFilter.series => 'Series',
-    MediaLibraryKindFilter.episodes => 'Episode',
-  };
-}
-
-enum MediaResolutionFilter { all, res4k, res1080p, res720p }
-
-extension MediaResolutionFilterApi on MediaResolutionFilter {
-  String get label => switch (this) {
-    MediaResolutionFilter.all => '全部画质',
-    MediaResolutionFilter.res4k => '4K 超清',
-    MediaResolutionFilter.res1080p => '1080P 高清',
-    MediaResolutionFilter.res720p => '720P',
-  };
-}
-
-enum MediaLibraryStatusFilter { all, unplayed, inProgress, played, favorites }
-
-extension MediaLibraryStatusFilterApi on MediaLibraryStatusFilter {
-  String get label => switch (this) {
-    MediaLibraryStatusFilter.all => '全部状态',
-    MediaLibraryStatusFilter.unplayed => '未观看',
-    MediaLibraryStatusFilter.inProgress => '观看中',
-    MediaLibraryStatusFilter.played => '已观看',
-    MediaLibraryStatusFilter.favorites => '已收藏',
-  };
-
-  String? get apiFilter => switch (this) {
-    MediaLibraryStatusFilter.unplayed => 'IsUnplayed',
-    MediaLibraryStatusFilter.inProgress => 'IsResumable',
-    MediaLibraryStatusFilter.played => 'IsPlayed',
-    MediaLibraryStatusFilter.favorites => 'IsFavorite',
-    MediaLibraryStatusFilter.all => null,
-  };
-}
-
-enum MediaSearchScope { all, movies, series, episodes, people }
-
-extension MediaSearchScopeApi on MediaSearchScope {
-  String get apiTypes => switch (this) {
-    MediaSearchScope.all => 'Movie,Series,Episode,Video,Person',
-    MediaSearchScope.movies => 'Movie,Video',
-    MediaSearchScope.series => 'Series',
-    MediaSearchScope.episodes => 'Episode',
-    MediaSearchScope.people => 'Person',
-  };
-
-  bool get includesPeople =>
-      this == MediaSearchScope.all || this == MediaSearchScope.people;
-}
-
-class MediaPage {
-  const MediaPage({
-    required this.items,
-    required this.totalRecordCount,
-    required this.nextStartIndex,
-    this.rawItemCount,
-  });
-
-  final List<MediaItem> items;
-  final int totalRecordCount;
-  final int nextStartIndex;
-  final int? rawItemCount;
-
-  bool get hasMore => nextStartIndex < totalRecordCount;
-}
-
-class MediaLibraryException implements Exception {
-  const MediaLibraryException(
-    this.message, {
-    this.authenticationExpired = false,
-    this.statusCode,
-  });
-
-  final String message;
-  final bool authenticationExpired;
-  final int? statusCode;
-
-  @override
-  String toString() => message;
-}
-
-class RemoteSubtitleInfo {
-  const RemoteSubtitleInfo({
-    required this.id,
-    required this.name,
-    required this.providerName,
-    required this.format,
-    this.comment,
-  });
-
-  factory RemoteSubtitleInfo.fromJson(Map<String, dynamic> json) {
-    return RemoteSubtitleInfo(
-      id: json['Id']?.toString() ?? '',
-      name:
-          json['Name']?.toString() ?? json['SubtitleId']?.toString() ?? '未知字幕',
-      providerName: json['ProviderName']?.toString() ?? 'RemoteProvider',
-      format: json['Format']?.toString() ?? 'srt',
-      comment: json['Comment']?.toString(),
-    );
-  }
-
-  final String id;
-  final String name;
-  final String providerName;
-  final String format;
-  final String? comment;
-}
-
-class QuickConnectInitResult {
-  const QuickConnectInitResult({required this.code, required this.secret});
-
-  factory QuickConnectInitResult.fromJson(Map<String, dynamic> json) {
-    return QuickConnectInitResult(
-      code: json['Code']?.toString() ?? '',
-      secret: json['Secret']?.toString() ?? '',
-    );
-  }
-
-  final String code;
-  final String secret;
-}
-
-class QuickConnectStateResult {
-  const QuickConnectStateResult({
-    required this.authenticated,
-    this.accessToken,
-    this.userId,
-    this.userName,
-  });
-
-  factory QuickConnectStateResult.fromJson(Map<String, dynamic> json) {
-    final auth = json['Authenticated'] == true;
-    final result = json['AuthenticationResult'];
-    final user = result is Map ? result['User'] : null;
-    return QuickConnectStateResult(
-      authenticated: auth,
-      accessToken: result is Map ? result['AccessToken']?.toString() : null,
-      userId: user is Map ? user['Id']?.toString() : null,
-      userName: user is Map ? user['Name']?.toString() : null,
-    );
-  }
-
-  final bool authenticated;
-  final String? accessToken;
-  final String? userId;
-  final String? userName;
+  int? _readInt(Object? value) => EmbyApiHelpers.readInt(value);
 }

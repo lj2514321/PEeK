@@ -1,6 +1,6 @@
 import 'package:embyplayer/src/features/servers/data/emby_media_item_parser.dart';
-import 'package:embyplayer/src/features/servers/domain/media_item.dart';
-import 'package:embyplayer/src/features/servers/domain/server.dart';
+import 'package:embyplayer/src/core/domain/media_item.dart';
+import 'package:embyplayer/src/core/domain/server.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

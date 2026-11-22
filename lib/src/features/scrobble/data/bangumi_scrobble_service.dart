@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:embyplayer/src/features/scrobble/domain/bangumi_profile.dart';
 import 'package:embyplayer/src/features/scrobble/domain/bangumi_subject.dart';
+import 'package:flutter/foundation.dart';
 
 class BangumiScrobbleService {
   BangumiScrobbleService([Dio? dio]) : _dio = dio ?? Dio();
@@ -54,7 +55,8 @@ class BangumiScrobbleService {
         );
       }
       return null;
-    } catch (_) {
+    } catch (error) {
+      debugPrint('[bangumi] verifyToken failed: $error');
       return null;
     }
   }
@@ -89,7 +91,8 @@ class BangumiScrobbleService {
         }
       }
       return null;
-    } catch (_) {
+    } catch (error) {
+      debugPrint('[bangumi] searchSubjectId failed: $error');
       return null;
     }
   }
@@ -123,11 +126,14 @@ class BangumiScrobbleService {
               userCollectionType: BangumiCollectionType.fromValue(typeVal),
             );
           }
-        } catch (_) {}
+        } catch (error) {
+          debugPrint('[bangumi] fetch user collection failed: $error');
+        }
       }
 
       return subject;
-    } catch (_) {
+    } catch (error) {
+      debugPrint('[bangumi] getSubject failed: $error');
       return null;
     }
   }
@@ -144,7 +150,8 @@ class BangumiScrobbleService {
         options: _authOptions(accessToken),
       );
       return response.statusCode == 200 || response.statusCode == 202;
-    } catch (_) {
+    } catch (error) {
+      debugPrint('[bangumi] updateCollectionStatus failed: $error');
       return false;
     }
   }
@@ -193,7 +200,8 @@ class BangumiScrobbleService {
         collectionType: BangumiCollectionType.doing.value,
         accessToken: accessToken,
       );
-    } catch (_) {
+    } catch (error) {
+      debugPrint('[bangumi] scrobbleEpisode failed: $error');
       return false;
     }
   }

@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-import 'package:embyplayer/src/app/theme.dart';
+import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:flutter/material.dart';
 
 /// A GPU-composited, rotating luminescence border beam that courses around

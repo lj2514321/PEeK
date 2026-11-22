@@ -1,10 +1,11 @@
 import 'package:dio/dio.dart';
+import 'package:embyplayer/src/core/domain/media_item.dart';
+import 'package:embyplayer/src/core/domain/playback_plan.dart';
+import 'package:embyplayer/src/core/domain/playback_settings.dart';
+import 'package:embyplayer/src/core/domain/server.dart';
+import 'package:embyplayer/src/core/network/emby_api_helpers.dart';
 import 'package:embyplayer/src/features/player/data/playback_device_profile.dart';
 import 'package:embyplayer/src/features/player/data/playback_settings_store.dart';
-import 'package:embyplayer/src/features/player/domain/playback_plan.dart';
-import 'package:embyplayer/src/features/player/domain/playback_settings.dart';
-import 'package:embyplayer/src/features/servers/domain/media_item.dart';
-import 'package:embyplayer/src/features/servers/domain/server.dart';
 
 class PlaybackService {
   PlaybackService(this._dio, [PlaybackSettingsStore? settingsStore])
@@ -595,27 +596,11 @@ class PlaybackService {
     return true;
   }
 
-  Uri _appendPath(Uri base, String path) {
-    final baseSegments = base.pathSegments.where((s) => s.isNotEmpty);
-    final additionalSegments = path.split('/').where((s) => s.isNotEmpty);
-    return base.replace(pathSegments: [...baseSegments, ...additionalSegments]);
-  }
+  Uri _appendPath(Uri base, String path) =>
+      EmbyApiHelpers.appendPath(base, path);
 
-  Map<String, String> _serverHeaders(AuthenticatedServer account) {
-    final token = account.accessToken;
-    final deviceId = account.deviceId;
-    final scheme = account.server.kind == ServerKind.emby
-        ? 'Emby'
-        : 'MediaBrowser';
-    final authValue = deviceId.isNotEmpty
-        ? '$scheme Client="PEeK", Device="Windows", DeviceId="$deviceId", Version="0.1.0", Token="$token"'
-        : 'MediaBrowser Token="$token"';
-    return {
-      'Authorization': authValue,
-      'X-Emby-Token': token,
-      'X-MediaBrowser-Token': token,
-    };
-  }
+  Map<String, String> _serverHeaders(AuthenticatedServer account) =>
+      EmbyApiHelpers.authenticatedHeaders(account);
 
   Map<String, String> _readHeaders(Object? value) {
     if (value is! Map) return const {};
@@ -630,17 +615,12 @@ class PlaybackService {
     Map<String, dynamic>? data,
     String key, {
     String fallback = '',
-  }) {
-    final value = data?[key];
-    return value is String && value.isNotEmpty ? value : fallback;
-  }
+  }) => EmbyApiHelpers.readString(data, key, fallback: fallback);
 
-  int? _readInt(Object? value) => value is num ? value.toInt() : null;
+  int? _readInt(Object? value) => EmbyApiHelpers.readInt(value);
 
-  String? _nullableString(Map<String, dynamic> data, String key) {
-    final value = data[key];
-    return value is String && value.isNotEmpty ? value : null;
-  }
+  String? _nullableString(Map<String, dynamic> data, String key) =>
+      EmbyApiHelpers.readNullableString(data, key);
 
   Duration? _durationFromTicks(Object? value) {
     final ticks = _readInt(value);

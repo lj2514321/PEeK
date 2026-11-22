@@ -1,3 +1,5 @@
+import 'package:embyplayer/src/core/utils/media_formatters.dart';
+
 enum DownloadTaskStatus {
   queued('排队中'),
   downloading('下载中'),
@@ -81,17 +83,7 @@ class DownloadTaskItem {
     return '${(speedBytesPerSec / (1024 * 1024)).toStringAsFixed(1)} MB/s';
   }
 
-  static String formatBytes(int bytes) {
-    if (bytes <= 0) return '0 B';
-    if (bytes < 1024) return '$bytes B';
-    if (bytes < 1024 * 1024) {
-      return '${(bytes / 1024).toStringAsFixed(1)} KB';
-    }
-    if (bytes < 1024 * 1024 * 1024) {
-      return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
-    }
-    return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
-  }
+  static String formatBytes(int bytes) => formatByteSize(bytes);
 
   DownloadTaskItem copyWith({
     int? totalBytes,

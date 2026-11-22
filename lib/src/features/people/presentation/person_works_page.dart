@@ -1,11 +1,11 @@
 import 'dart:async';
 
-import 'package:embyplayer/src/app/app_chrome.dart';
-import 'package:embyplayer/src/app/glass.dart';
-import 'package:embyplayer/src/app/theme.dart';
+import 'package:embyplayer/src/core/presentation/app_chrome.dart';
+import 'package:embyplayer/src/core/presentation/app_glass.dart';
+import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/core/domain/media_item.dart';
 import 'package:embyplayer/src/core/domain/server.dart';
-import 'package:embyplayer/src/core/network/network_providers.dart';
+import 'package:embyplayer/src/app/app_providers.dart';
 import 'package:embyplayer/src/core/presentation/peek_media_image.dart';
 import 'package:embyplayer/src/core/presentation/peek_media_poster_card.dart';
 import 'package:embyplayer/src/core/presentation/peek_motion.dart';
@@ -592,9 +592,7 @@ class _PersonWorksPageState extends ConsumerState<PersonWorksPage> {
       backgroundColor: hasGlobalBackdrop
           ? Colors.transparent
           : AppColors.canvas,
-      body: hasGlobalBackdrop
-          ? stagedBody
-          : AmbientBackdrop(child: stagedBody),
+      body: hasGlobalBackdrop ? stagedBody : AmbientBackdrop(child: stagedBody),
     );
   }
 }
@@ -810,7 +808,10 @@ class _PersonWorksHeader extends StatelessWidget {
             children: [
               Expanded(child: profileBlock),
               const SizedBox(width: 20),
-              Padding(padding: const EdgeInsets.only(top: 18), child: filterBar),
+              Padding(
+                padding: const EdgeInsets.only(top: 18),
+                child: filterBar,
+              ),
             ],
           );
         }
@@ -1211,18 +1212,7 @@ String _metadata(MediaItem item) {
   return parts.join(' · ');
 }
 
-String _kindLabel(MediaItemKind kind) {
-  return switch (kind) {
-    MediaItemKind.movie => '电影',
-    MediaItemKind.series => '剧集',
-    MediaItemKind.season => '季',
-    MediaItemKind.episode => '单集',
-    MediaItemKind.video => '视频',
-    MediaItemKind.audio => '音频',
-    MediaItemKind.person => '演员',
-    MediaItemKind.folder => '文件夹',
-  };
-}
+String _kindLabel(MediaItemKind kind) => kind.label;
 
 IconData _kindIcon(MediaItemKind kind) {
   return switch (kind) {

@@ -42,27 +42,42 @@ void main() {
       // Buttons use button radius (10.0)
       final filledShape = theme.filledButtonTheme.style?.shape?.resolve({});
       expect(filledShape, isA<RoundedRectangleBorder>());
-      expect((filledShape as RoundedRectangleBorder).borderRadius, AppRadius.borderButton);
+      expect(
+        (filledShape as RoundedRectangleBorder).borderRadius,
+        AppRadius.borderButton,
+      );
 
       // Inputs use input radius (12.0)
       final inputBorder = theme.inputDecorationTheme.border;
       expect(inputBorder, isA<OutlineInputBorder>());
-      expect((inputBorder as OutlineInputBorder).borderRadius, AppRadius.borderInput);
+      expect(
+        (inputBorder as OutlineInputBorder).borderRadius,
+        AppRadius.borderInput,
+      );
 
       // Menus use menu radius (14.0)
       final menuShape = theme.popupMenuTheme.shape;
       expect(menuShape, isA<RoundedRectangleBorder>());
-      expect((menuShape as RoundedRectangleBorder).borderRadius, AppRadius.borderMenu);
+      expect(
+        (menuShape as RoundedRectangleBorder).borderRadius,
+        AppRadius.borderMenu,
+      );
 
       // Dialogs use stage radius (24.0)
       final dialogShape = theme.dialogTheme.shape;
       expect(dialogShape, isA<RoundedRectangleBorder>());
-      expect((dialogShape as RoundedRectangleBorder).borderRadius, AppRadius.borderStage);
+      expect(
+        (dialogShape as RoundedRectangleBorder).borderRadius,
+        AppRadius.borderStage,
+      );
 
       // Cards use card radius (16.0)
       final cardShape = theme.cardTheme.shape;
       expect(cardShape, isA<RoundedRectangleBorder>());
-      expect((cardShape as RoundedRectangleBorder).borderRadius, AppRadius.borderCard);
+      expect(
+        (cardShape as RoundedRectangleBorder).borderRadius,
+        AppRadius.borderCard,
+      );
     });
 
     test('AppGlass radius tokens map to 7-tier hierarchy', () {
@@ -99,7 +114,9 @@ void main() {
         final clip = tester.widget<ClipRRect>(frameClipFinder.first);
         expect(clip.borderRadius, AppRadius.borderRadius);
 
-        final decoratedBoxes = tester.widgetList<DecoratedBox>(find.byType(DecoratedBox));
+        final decoratedBoxes = tester.widgetList<DecoratedBox>(
+          find.byType(DecoratedBox),
+        );
         final frameBorderBox = decoratedBoxes.firstWhere(
           (box) =>
               box.decoration is BoxDecoration &&
@@ -139,7 +156,9 @@ void main() {
         );
 
         // Nor should it render the simulated white foreground border
-        final decoratedBoxes = tester.widgetList<DecoratedBox>(find.byType(DecoratedBox));
+        final decoratedBoxes = tester.widgetList<DecoratedBox>(
+          find.byType(DecoratedBox),
+        );
         final hasSimulatedBorder = decoratedBoxes.any(
           (box) =>
               box.decoration is BoxDecoration &&

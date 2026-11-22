@@ -1,10 +1,9 @@
-import 'package:embyplayer/src/app/glass.dart';
-import 'package:embyplayer/src/app/theme.dart';
+import 'package:embyplayer/src/core/presentation/app_glass.dart';
+import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/core/domain/playback_settings.dart';
-import 'package:embyplayer/src/features/download/data/download_manager_service.dart';
-import 'package:embyplayer/src/features/local_library/domain/local_media_library.dart';
+import 'package:embyplayer/src/core/domain/local_media_library.dart';
 import 'package:embyplayer/src/features/settings/presentation/playback_settings_section.dart';
-import 'package:embyplayer/src/features/servers/domain/server.dart';
+import 'package:embyplayer/src/core/domain/server.dart';
 import 'package:embyplayer/src/core/presentation/peek_motion.dart';
 import 'package:embyplayer/src/core/presentation/peek_page_header.dart';
 import 'package:embyplayer/src/core/presentation/peek_smooth_scroll.dart';
@@ -39,6 +38,7 @@ class ServerAccountsPage extends StatelessWidget {
     this.busyLocalLibraryId,
     this.onAddLocalLibrary,
     this.onRemoveLocalLibrary,
+    this.activeDownloadCount = _noActiveDownloads,
   });
 
   final ServerAccountState state;
@@ -64,6 +64,7 @@ class ServerAccountsPage extends StatelessWidget {
   final String? busyLocalLibraryId;
   final VoidCallback? onAddLocalLibrary;
   final Future<void> Function(LocalMediaLibrary library)? onRemoveLocalLibrary;
+  final int Function() activeDownloadCount;
 
   @override
   Widget build(BuildContext context) {
@@ -181,8 +182,7 @@ class ServerAccountsPage extends StatelessWidget {
     BuildContext context,
     ServerAccountEntry account,
   ) async {
-    final activeDownloads =
-        DownloadManagerService.instance.activeDownloadingCount;
+    final activeDownloads = activeDownloadCount();
     if (activeDownloads > 0) {
       final confirmed = await peekShowDialog<bool>(
         context: context,
@@ -213,8 +213,7 @@ class ServerAccountsPage extends StatelessWidget {
     BuildContext context,
     ServerAccountEntry account,
   ) async {
-    final activeDownloads =
-        DownloadManagerService.instance.activeDownloadingCount;
+    final activeDownloads = activeDownloadCount();
     final confirmed = await peekShowDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -222,10 +221,10 @@ class ServerAccountsPage extends StatelessWidget {
         content: Text(
           activeDownloads > 0
               ? '当前有 $activeDownloads 个正在进行的离线下载任务，退出账号将终止这些任务。\n\n'
-                '将从本机删除 ${account.profile.userName} 的登录令牌，'
-                '但会保留 ${account.profile.name} 的服务器资料，之后可以重新登录。'
+                    '将从本机删除 ${account.profile.userName} 的登录令牌，'
+                    '但会保留 ${account.profile.name} 的服务器资料，之后可以重新登录。'
               : '将从本机删除 ${account.profile.userName} 的登录令牌，'
-                '但会保留 ${account.profile.name} 的服务器资料，之后可以重新登录。',
+                    '但会保留 ${account.profile.name} 的服务器资料，之后可以重新登录。',
         ),
         actions: [
           TextButton(
@@ -246,8 +245,7 @@ class ServerAccountsPage extends StatelessWidget {
     BuildContext context,
     ServerAccountEntry account,
   ) async {
-    final activeDownloads =
-        DownloadManagerService.instance.activeDownloadingCount;
+    final activeDownloads = activeDownloadCount();
     final confirmed = await peekShowDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -255,12 +253,12 @@ class ServerAccountsPage extends StatelessWidget {
         content: Text(
           activeDownloads > 0
               ? '当前有 $activeDownloads 个正在进行的离线下载任务，移除该服务器将终止并清理这些任务。\n\n'
-                '将从 PEeK 移除 ${account.profile.name} / '
-                '${account.profile.userName}，并删除本机保存的登录令牌。'
-                '服务器上的媒体和观看记录不会被删除。'
+                    '将从 PEeK 移除 ${account.profile.name} / '
+                    '${account.profile.userName}，并删除本机保存的登录令牌。'
+                    '服务器上的媒体和观看记录不会被删除。'
               : '将从 PEeK 移除 ${account.profile.name} / '
-                '${account.profile.userName}，并删除本机保存的登录令牌。'
-                '服务器上的媒体和观看记录不会被删除。',
+                    '${account.profile.userName}，并删除本机保存的登录令牌。'
+                    '服务器上的媒体和观看记录不会被删除。',
         ),
         actions: [
           TextButton(
@@ -582,46 +580,46 @@ class _ActiveSourceStage extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 180),
         child: Stack(
-        children: [
-          Positioned(
-            left: 0,
-            top: 0,
-            bottom: 0,
-            child: Container(
-              width: 4,
-              color: account == null
-                  ? AppColors.textTertiary.withValues(alpha: 0.28)
-                  : AppColors.spotlight,
+          children: [
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              child: Container(
+                width: 4,
+                color: account == null
+                    ? AppColors.textTertiary.withValues(alpha: 0.28)
+                    : AppColors.spotlight,
+              ),
             ),
-          ),
-          Padding(
-            padding: EdgeInsets.all(compact ? 22 : 28),
-            child: compact
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      glyph,
-                      const SizedBox(height: 18),
-                      information,
-                      const SizedBox(height: 20),
-                      metrics,
-                    ],
-                  )
-                : Row(
-                    children: [
-                      glyph,
-                      const SizedBox(width: 20),
-                      Expanded(child: information),
-                      const SizedBox(width: 24),
-                      metrics,
-                    ],
-                  ),
-          ),
-        ],
+            Padding(
+              padding: EdgeInsets.all(compact ? 22 : 28),
+              child: compact
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        glyph,
+                        const SizedBox(height: 18),
+                        information,
+                        const SizedBox(height: 20),
+                        metrics,
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        glyph,
+                        const SizedBox(width: 20),
+                        Expanded(child: information),
+                        const SizedBox(width: 24),
+                        metrics,
+                      ],
+                    ),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
-}
+    );
+  }
 }
 
 class _SourceMetric extends StatelessWidget {
@@ -1109,3 +1107,5 @@ class _BangumiSettingsSectionState extends State<_BangumiSettingsSection> {
     );
   }
 }
+
+int _noActiveDownloads() => 0;

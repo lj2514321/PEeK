@@ -1,6 +1,6 @@
 import 'package:embyplayer/src/features/dedupe/data/duplicate_detector_service.dart';
 import 'package:embyplayer/src/features/dedupe/domain/duplicate_media_group.dart';
-import 'package:embyplayer/src/features/servers/domain/media_item.dart';
+import 'package:embyplayer/src/core/domain/media_item.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

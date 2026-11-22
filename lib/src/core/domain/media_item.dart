@@ -1,3 +1,5 @@
+import 'package:embyplayer/src/core/utils/media_formatters.dart';
+
 enum MediaItemKind {
   movie,
   series,
@@ -6,7 +8,22 @@ enum MediaItemKind {
   video,
   audio,
   person,
-  folder,
+  folder;
+
+  /// The single user-facing label for this kind.
+  ///
+  /// Five private copies used to disagree: the same audio item read "音乐" on
+  /// one page and "音频" on another, and person was "演员" in one place.
+  String get label => switch (this) {
+    MediaItemKind.movie => '电影',
+    MediaItemKind.series => '剧集',
+    MediaItemKind.season => '季',
+    MediaItemKind.episode => '单集',
+    MediaItemKind.video => '视频',
+    MediaItemKind.audio => '音乐',
+    MediaItemKind.person => '人物',
+    MediaItemKind.folder => '文件夹',
+  };
 }
 
 enum MediaItemSource { remote, local }
@@ -291,20 +308,20 @@ class MediaSourceInfo {
   final String? path;
 
   String get resolutionLabel {
-    if (width != null && height != null) {
-      if (width! >= 3840 || height! >= 2160) return '4K';
-      if (width! >= 1920 || height! >= 1080) return '1080P';
-      if (width! >= 1280 || height! >= 720) return '720P';
-      return '${height}P';
-    }
-    return '';
+    return switch (classifyMediaResolution(width: width, height: height)) {
+      MediaResolutionTier.uhd4k => '4K',
+      MediaResolutionTier.fhd1080p => '1080P',
+      MediaResolutionTier.hd720p => '720P',
+      MediaResolutionTier.sd => '${height}P',
+      null => '',
+    };
   }
 
   String get formattedFileSize {
     final size = fileSize;
     if (size == null || size <= 0) return '';
     if (size >= 1024 * 1024 * 1024) {
-      return '${(size / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB';
+      return formatByteSize(size, emptyLabel: '', gbDecimals: 1);
     }
     return '${(size / (1024 * 1024)).toStringAsFixed(0)} MB';
   }

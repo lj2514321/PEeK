@@ -1,45 +1,50 @@
-import 'package:embyplayer/src/features/servers/domain/media_item.dart';
+import 'package:embyplayer/src/core/domain/media_item.dart';
 
-/// Data model representing a favorited/bookmarked actor.
+/// Data model representing a favorited/bookmarked actor backed by [MediaPerson].
 class ActorFavorite {
-  const ActorFavorite({
-    required this.id,
-    required this.name,
-    this.role,
-    this.imageUri,
-    this.imageHeaders = const {},
+  ActorFavorite({
+    required String id,
+    required String name,
+    String? role,
+    Uri? imageUri,
+    Map<String, String> imageHeaders = const {},
     required this.savedAt,
-  });
+  }) : person = MediaPerson(
+         id: id,
+         name: name,
+         type: 'Actor',
+         role: role,
+         imageUri: imageUri,
+         imageHeaders: imageHeaders,
+       );
 
-  final String id;
-  final String name;
-  final String? role;
-  final Uri? imageUri;
-  final Map<String, String> imageHeaders;
+  const ActorFavorite.fromPerson({required this.person, required this.savedAt});
+
+  final MediaPerson person;
   final DateTime savedAt;
 
+  String get id => person.id;
+  String get name => person.name;
+  String? get role => person.role;
+  Uri? get imageUri => person.imageUri;
+  Map<String, String> get imageHeaders => person.imageHeaders;
+
   factory ActorFavorite.fromMediaPerson(MediaPerson person) {
-    return ActorFavorite(
-      id: person.id,
-      name: person.name,
-      role: person.role,
-      imageUri: person.imageUri,
-      imageHeaders: person.imageHeaders,
-      savedAt: DateTime.now(),
-    );
+    return ActorFavorite.fromPerson(person: person, savedAt: DateTime.now());
   }
 
   factory ActorFavorite.fromJson(Map<String, dynamic> json) {
-    return ActorFavorite(
-      id: json['id'] as String? ?? '',
-      name: json['name'] as String? ?? '未知演员',
-      role: json['role'] as String?,
-      imageUri: json['imageUri'] != null
-          ? Uri.tryParse(json['imageUri'] as String)
-          : null,
-      imageHeaders: json['imageHeaders'] is Map
-          ? Map<String, String>.from(json['imageHeaders'] as Map)
-          : const {},
+    final parsed = MediaPerson.fromJson({
+      ...json,
+      'name': (json['name'] as String?)?.isNotEmpty == true
+          ? json['name']
+          : '未知演员',
+      'type': (json['type'] as String?)?.isNotEmpty == true
+          ? json['type']
+          : 'Actor',
+    });
+    return ActorFavorite.fromPerson(
+      person: parsed,
       savedAt: json['savedAt'] != null
           ? DateTime.tryParse(json['savedAt'] as String) ?? DateTime.now()
           : DateTime.now(),
@@ -47,26 +52,10 @@ class ActorFavorite {
   }
 
   Map<String, dynamic> toJson() {
-    return {
-      'id': id,
-      'name': name,
-      'role': role,
-      'imageUri': imageUri?.toString(),
-      'imageHeaders': imageHeaders,
-      'savedAt': savedAt.toIso8601String(),
-    };
+    return {...person.toJson(), 'savedAt': savedAt.toIso8601String()};
   }
 
-  MediaPerson toMediaPerson() {
-    return MediaPerson(
-      id: id,
-      name: name,
-      type: 'Actor',
-      role: role,
-      imageUri: imageUri,
-      imageHeaders: imageHeaders,
-    );
-  }
+  MediaPerson toMediaPerson() => person;
 
   MediaItem toMediaItem() {
     return MediaItem(

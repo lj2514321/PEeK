@@ -1,28 +1,28 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:embyplayer/src/app/theme.dart';
-import 'package:embyplayer/src/app/glass.dart';
-import 'package:embyplayer/src/core/network/network_providers.dart';
-import 'package:embyplayer/src/core/presentation/peek_context_menu.dart';
-import 'package:embyplayer/src/core/presentation/peek_horizontal_rail.dart';
-import 'package:embyplayer/src/core/presentation/peek_keycap_badge.dart';
-import 'package:embyplayer/src/core/presentation/peek_media_image.dart';
-import 'package:embyplayer/src/core/presentation/peek_media_poster_card.dart';
-import 'package:embyplayer/src/core/presentation/peek_motion.dart';
-import 'package:embyplayer/src/core/presentation/peek_page_header.dart';
-import 'package:embyplayer/src/core/presentation/peek_smooth_scroll.dart';
+import 'package:embyplayer/src/app/app_providers.dart';
 import 'package:embyplayer/src/app/app_routes.dart';
+import 'package:embyplayer/src/core/domain/local_media_library.dart';
+import 'package:embyplayer/src/core/domain/media_item.dart';
+import 'package:embyplayer/src/core/domain/server.dart';
+import 'package:embyplayer/src/core/presentation/app_theme.dart';
+import 'package:embyplayer/src/core/presentation/peek_media_image.dart';
+import 'package:embyplayer/src/core/presentation/peek_motion.dart';
+import 'package:embyplayer/src/core/presentation/peek_smooth_scroll.dart';
+import 'package:embyplayer/src/core/presentation/peek_tab_interfaces.dart';
+import 'package:embyplayer/src/features/library/presentation/media_library_cards.dart';
+import 'package:embyplayer/src/features/library/presentation/media_library_controls.dart';
 import 'package:embyplayer/src/features/local_library/data/local_media_library_service.dart';
-import 'package:embyplayer/src/features/local_library/domain/local_media_library.dart';
 import 'package:embyplayer/src/features/player/data/external_player_service.dart';
 import 'package:embyplayer/src/features/player/domain/playback_queue.dart';
 import 'package:embyplayer/src/features/player/presentation/global_playback_coordinator.dart';
 import 'package:embyplayer/src/features/servers/data/media_library_service.dart';
-import 'package:embyplayer/src/features/servers/domain/media_item.dart';
-import 'package:embyplayer/src/features/servers/domain/server.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+export 'package:embyplayer/src/features/library/presentation/media_library_controls.dart'
+    show MediaGridDensity;
 
 class MediaLibraryPage extends ConsumerStatefulWidget {
   const MediaLibraryPage({
@@ -46,9 +46,8 @@ class MediaLibraryPage extends ConsumerStatefulWidget {
   ConsumerState<MediaLibraryPage> createState() => MediaLibraryPageState();
 }
 
-enum MediaGridDensity { spacious, standard, compact }
-
-class MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
+class MediaLibraryPageState extends ConsumerState<MediaLibraryPage>
+    implements PeekScrollableTab {
   static const _pageSize = 60;
 
   final _scrollController = SmoothScrollController();
@@ -100,7 +99,7 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
     super.didUpdateWidget(oldWidget);
     final previous = oldWidget.account;
     final current = widget.account;
-    final localLibrariesChanged = !_sameLocalLibraries(
+    final localLibrariesChanged = !sameLocalLibraries(
       oldWidget.localLibraries,
       widget.localLibraries,
     );
@@ -468,6 +467,7 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
     }
   }
 
+  @override
   void scrollToTop() {
     if (!_scrollController.hasClients) return;
     final duration = AppMotion.responsive(context, AppMotion.standard);
@@ -599,11 +599,11 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
     final account = widget.account;
 
     if (_loadingCatalog && _libraries.isEmpty) {
-      return const _LoadingLibrary();
+      return const LoadingLibraryView();
     }
 
     if (_error != null && _libraries.isEmpty) {
-      return _LibraryMessage(
+      return LibraryMessageView(
         icon: Icons.cloud_off_rounded,
         title: '媒体库读取失败',
         message: _error!,
@@ -678,21 +678,21 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _LibraryHeader(
+                        LibraryHeader(
                           account: account,
                           localLibraryCount: widget.localLibraries.length,
                           onRefresh: () => _loadCatalog(forceRefresh: true),
                         ),
                         const SizedBox(height: 28),
                         if (_catalogNotice != null) ...[
-                          _InlineLibraryError(
+                          LibraryInlineError(
                             message: _catalogNotice!,
                             onRetry: () => _loadCatalog(forceRefresh: true),
                           ),
                           const SizedBox(height: 18),
                         ],
                         if (_libraries.isEmpty)
-                          _LibraryMessage(
+                          LibraryMessageView(
                             icon: Icons.create_new_folder_rounded,
                             title: account == null ? '还没有媒体库' : '没有可见媒体库',
                             message: account == null
@@ -703,26 +703,26 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
                             embedded: true,
                           )
                         else ...[
-                          _SectionLabel(
+                          LibrarySectionLabel(
                             eyebrow: 'COLLECTIONS',
                             title: '我的媒体库',
                             detail: '${_libraries.length} 个可访问媒体库',
                           ),
                           const SizedBox(height: 14),
-                          _LibrarySelector(
+                          LibrarySelector(
                             libraries: _libraries,
                             selectedId: _selectedLibrary?.id,
                             onSelected: _selectLibrary,
                           ),
                           const SizedBox(height: 32),
                           if (_path.isNotEmpty) ...[
-                            _LibraryBreadcrumb(
+                            LibraryBreadcrumb(
                               path: _path,
                               onSelected: _navigateTo,
                             ),
                             const SizedBox(height: 16),
                           ],
-                          _SectionLabel(
+                          LibrarySectionLabel(
                             eyebrow: 'BROWSE',
                             title: _path.isEmpty ? '媒体内容' : _path.last.name,
                             detail: _loadingItems
@@ -730,7 +730,7 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
                                 : '已加载 ${_items.length} / $_totalItemCount 项',
                           ),
                           const SizedBox(height: 12),
-                          _LibraryToolbar(
+                          LibraryToolbar(
                             key: const ValueKey('library-toolbar'),
                             sort: _sort,
                             density: _density,
@@ -743,7 +743,7 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
                           ),
                           if (_error != null) ...[
                             const SizedBox(height: 18),
-                            _InlineLibraryError(
+                            LibraryInlineError(
                               message: _error!,
                               onRetry: _path.isEmpty
                                   ? _loadCatalog
@@ -751,10 +751,10 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
                             ),
                           ] else if (_loadingItems || _loadingCatalog) ...[
                             const SizedBox(height: 18),
-                            const _ItemsLoadingGrid(),
+                            const ItemsLoadingGrid(),
                           ] else if (_items.isEmpty) ...[
                             const SizedBox(height: 18),
-                            _EmptyLibrary(
+                            EmptyLibraryView(
                               filtered: _activeFilterCount > 0,
                               onClearFilters: _activeFilterCount > 0
                                   ? () async {
@@ -805,7 +805,7 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
                           ),
                           index: index,
                           columns: columns,
-                          child: _MediaCard(
+                          child: LibraryMediaCard(
                             item: item,
                             selectionMode: _selectionMode,
                             selected: _selectedIds.contains(item.id),
@@ -827,7 +827,7 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
                       _selectionMode ? 120 : 48,
                     ),
                     sliver: SliverToBoxAdapter(
-                      child: _PaginationFooter(
+                      child: LibraryPaginationFooter(
                         loadedCount: _items.length,
                         totalCount: _totalItemCount,
                         hasMore: _nextStartIndex < _totalItemCount,
@@ -858,7 +858,7 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
                     ignoring: !_selectionMode,
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 860),
-                      child: _BulkActionBar(
+                      child: LibraryBulkActionBar(
                         key: const ValueKey('bulk-action-bar'),
                         selectedCount: selectedItems.length,
                         allLoadedSelected:
@@ -912,15 +912,17 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
         if (mounted && tags.isNotEmpty) {
           setState(() => _availableTags = tags);
         }
-      } catch (_) {}
+      } catch (error) {
+        debugPrint('[media_library] load tags failed: $error');
+      }
     }
     if (!mounted) return;
 
-    final result = await peekShow3DDialog<_LibraryFilters>(
+    final result = await peekShow3DDialog<LibraryFilters>(
       context: context,
-      builder: (context) => _LibraryFilterDialog(
+      builder: (context) => LibraryFilterDialog(
         availableTags: _availableTags,
-        initialValue: _LibraryFilters(
+        initialValue: LibraryFilters(
           kind: _kindFilter,
           status: _statusFilter,
           resolution: _resolutionFilter,
@@ -1001,16 +1003,27 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
     setState(() => _bulkActionLabel = label);
     try {
       final service = ref.read(mediaLibraryProvider);
-      if (favorite != null) {
-        await service.setFavoriteForItems(account, ids, favorite: favorite);
-      } else {
-        await service.setPlayedForItems(account, ids, played: played!);
-      }
+      final result = favorite != null
+          ? await service.setFavoriteForItems(account, ids, favorite: favorite)
+          : await service.setPlayedForItems(account, ids, played: played!);
       if (!mounted) return;
+      final error = result.error;
+      if (error != null && error.authenticationExpired) {
+        widget.onSessionExpired?.call();
+      }
+      final succeeded = result.succeededIds;
+      if (succeeded.isEmpty) {
+        ScaffoldMessenger.of(context)
+          ..removeCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(content: Text('批量操作失败：${error?.message ?? '未知错误'}')),
+          );
+        return;
+      }
       setState(() {
         _items = _items
             .map(
-              (item) => ids.contains(item.id)
+              (item) => succeeded.contains(item.id)
                   ? item.copyWith(
                       played: played,
                       favorite: favorite,
@@ -1021,16 +1034,23 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
                   : item,
             )
             .toList(growable: false);
-        _selectionMode = false;
-        _selectedIds = {};
+        if (result.isComplete) {
+          _selectionMode = false;
+          _selectedIds = {};
+        } else {
+          // Keep only the failed items selected so the user can retry them.
+          _selectedIds = result.failedIds.toSet();
+        }
       });
-      final completedLabel = favorite != null
-          ? favorite
-                ? '已收藏 ${ids.length} 项'
-                : '已取消收藏 ${ids.length} 项'
-          : played == true
-          ? '已将 ${ids.length} 项标记为已观看'
-          : '已将 ${ids.length} 项标记为未观看';
+      final completedLabel = result.isComplete
+          ? (favorite != null
+                ? favorite
+                      ? '已收藏 ${succeeded.length} 项'
+                      : '已取消收藏 ${succeeded.length} 项'
+                : played == true
+                ? '已将 ${succeeded.length} 项标记为已观看'
+                : '已将 ${succeeded.length} 项标记为未观看')
+          : '已完成 ${succeeded.length} 项，${result.failedIds.length} 项失败，可重试';
       ScaffoldMessenger.of(context)
         ..removeCurrentSnackBar()
         ..showSnackBar(
@@ -1040,7 +1060,7 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
             action: SnackBarAction(
               label: '撤销',
               onPressed: () => _undoBulkState(
-                ids,
+                succeeded,
                 favorite: favorite == null ? null : !favorite,
                 played: played == null ? null : !played,
               ),
@@ -1070,12 +1090,22 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
     if (account == null) return;
     try {
       final service = ref.read(mediaLibraryProvider);
-      if (favorite != null) {
-        await service.setFavoriteForItems(account, ids, favorite: favorite);
-      } else {
-        await service.setPlayedForItems(account, ids, played: played!);
-      }
+      final result = favorite != null
+          ? await service.setFavoriteForItems(account, ids, favorite: favorite)
+          : await service.setPlayedForItems(account, ids, played: played!);
       if (!mounted) return;
+      if (!result.isComplete) {
+        final error = result.error;
+        if (error != null && error.authenticationExpired) {
+          widget.onSessionExpired?.call();
+        }
+        await _reloadCurrentNode();
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('撤销未完全成功：${result.failedIds.length} 项失败')),
+        );
+        return;
+      }
       await _reloadCurrentNode();
       if (!mounted) return;
       ScaffoldMessenger.of(
@@ -1348,1319 +1378,4 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
         item.kind == MediaItemKind.series ||
         item.kind == MediaItemKind.season;
   }
-}
-
-class _LibraryHeader extends StatelessWidget {
-  const _LibraryHeader({
-    required this.account,
-    required this.localLibraryCount,
-    required this.onRefresh,
-  });
-
-  final AuthenticatedServer? account;
-  final int localLibraryCount;
-  final VoidCallback onRefresh;
-
-  @override
-  Widget build(BuildContext context) {
-    return PeekPageHeader(
-      eyebrow: 'MEDIA SHELVES',
-      title: account == null ? '你的本地放映架' : '${account!.server.name} 媒体库',
-      subtitle: account == null
-          ? '已连接 $localLibraryCount 个本地文件夹'
-          : '正在浏览 ${account!.server.name} · '
-                '${account!.server.kind.label} ${account!.server.version}'
-                '${localLibraryCount == 0 ? '' : '，以及 $localLibraryCount 个本地文件夹'}',
-      leadingIcon: Icons.video_library_rounded,
-      trailing: IconButton.filledTonal(
-        tooltip: '刷新媒体库',
-        onPressed: onRefresh,
-        icon: const Icon(Icons.refresh_rounded),
-      ),
-    );
-  }
-}
-
-class _SectionLabel extends StatelessWidget {
-  const _SectionLabel({
-    required this.eyebrow,
-    required this.title,
-    required this.detail,
-  });
-
-  final String eyebrow;
-  final String title;
-  final String detail;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(eyebrow, style: Theme.of(context).textTheme.labelSmall),
-              const SizedBox(height: 6),
-              Text(title, style: Theme.of(context).textTheme.headlineSmall),
-            ],
-          ),
-        ),
-        Text(
-          detail,
-          style: const TextStyle(color: AppColors.textTertiary, fontSize: 12),
-        ),
-      ],
-    );
-  }
-}
-
-class _LibraryToolbar extends StatelessWidget {
-  const _LibraryToolbar({
-    super.key,
-    required this.sort,
-    required this.density,
-    required this.activeFilterCount,
-    required this.onSortChanged,
-    required this.onFilterPressed,
-    required this.onDensityChanged,
-    required this.onSelectPressed,
-    required this.onDedupePressed,
-  });
-
-  final MediaLibrarySort sort;
-  final MediaGridDensity density;
-  final int activeFilterCount;
-  final ValueChanged<MediaLibrarySort> onSortChanged;
-  final VoidCallback onFilterPressed;
-  final ValueChanged<MediaGridDensity> onDensityChanged;
-  final VoidCallback? onSelectPressed;
-  final VoidCallback onDedupePressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 10,
-      runSpacing: 10,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        PopupMenuButton<MediaLibrarySort>(
-          key: const ValueKey('library-sort-menu'),
-          initialValue: sort,
-          tooltip: '更改排序方式',
-          onSelected: onSortChanged,
-          itemBuilder: (context) => [
-            for (final option in MediaLibrarySort.values)
-              PopupMenuItem(
-                value: option,
-                child: Row(
-                  children: [
-                    Icon(
-                      option == sort
-                          ? Icons.radio_button_checked_rounded
-                          : Icons.radio_button_unchecked_rounded,
-                      size: 18,
-                      color: option == sort
-                          ? AppColors.spotlight
-                          : AppColors.textTertiary,
-                    ),
-                    const SizedBox(width: 10),
-                    Text(option.label),
-                  ],
-                ),
-              ),
-          ],
-          child: _ToolbarControl(
-            icon: Icons.sort_rounded,
-            label: '排序：${sort.label}',
-          ),
-        ),
-        Semantics(
-          button: true,
-          label: activeFilterCount == 0
-              ? '筛选媒体'
-              : '筛选媒体，已启用 $activeFilterCount 项',
-          child: _ToolbarAction(
-            key: const ValueKey('library-filter-button'),
-            icon: Icons.tune_rounded,
-            label: activeFilterCount == 0 ? '筛选' : '筛选 · $activeFilterCount',
-            selected: activeFilterCount > 0,
-            onPressed: onFilterPressed,
-          ),
-        ),
-        _DensityControl(value: density, onChanged: onDensityChanged),
-        _ToolbarAction(
-          key: const ValueKey('library-dedupe-button'),
-          icon: Icons.difference_rounded,
-          label: '查重',
-          onPressed: onDedupePressed,
-        ),
-        if (onSelectPressed != null)
-          _ToolbarAction(
-            key: const ValueKey('library-select-button'),
-            icon: Icons.checklist_rounded,
-            label: '选择',
-            onPressed: onSelectPressed!,
-          ),
-      ],
-    );
-  }
-}
-
-class _ToolbarControl extends StatelessWidget {
-  const _ToolbarControl({required this.icon, required this.label});
-
-  final IconData icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      constraints: const BoxConstraints(minHeight: 44),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: AppGlass.decoration(radius: AppRadius.button),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 19),
-          const SizedBox(width: 8),
-          Text(label, style: const TextStyle(fontSize: 12)),
-          const SizedBox(width: 5),
-          const Icon(Icons.expand_more_rounded, size: 17),
-        ],
-      ),
-    );
-  }
-}
-
-class _ToolbarAction extends StatelessWidget {
-  const _ToolbarAction({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.onPressed,
-    this.selected = false,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onPressed;
-  final bool selected;
-
-  @override
-  Widget build(BuildContext context) {
-    return OutlinedButton.icon(
-      onPressed: onPressed,
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size(0, 44),
-        backgroundColor: selected
-            ? AppColors.spotlight.withValues(alpha: 0.12)
-            : null,
-        foregroundColor: selected ? AppColors.spotlight : null,
-      ),
-      icon: Icon(icon, size: 19),
-      label: Text(label),
-    );
-  }
-}
-
-class _DensityControl extends StatelessWidget {
-  const _DensityControl({required this.value, required this.onChanged});
-
-  final MediaGridDensity value;
-  final ValueChanged<MediaGridDensity> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      key: const ValueKey('library-density-control'),
-      padding: const EdgeInsets.all(3),
-      decoration: AppGlass.decoration(radius: AppRadius.input),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _DensityButton(
-            tooltip: '宽松视图',
-            icon: Icons.grid_view_rounded,
-            selected: value == MediaGridDensity.spacious,
-            onPressed: () => onChanged(MediaGridDensity.spacious),
-          ),
-          _DensityButton(
-            tooltip: '标准视图',
-            icon: Icons.apps_rounded,
-            selected: value == MediaGridDensity.standard,
-            onPressed: () => onChanged(MediaGridDensity.standard),
-          ),
-          _DensityButton(
-            tooltip: '紧凑视图',
-            icon: Icons.view_comfy_alt_rounded,
-            selected: value == MediaGridDensity.compact,
-            onPressed: () => onChanged(MediaGridDensity.compact),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DensityButton extends StatelessWidget {
-  const _DensityButton({
-    required this.tooltip,
-    required this.icon,
-    required this.selected,
-    required this.onPressed,
-  });
-
-  final String tooltip;
-  final IconData icon;
-  final bool selected;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      selected: selected,
-      button: true,
-      label: tooltip,
-      child: PeekKeycapTooltip(
-        message: tooltip,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOutCubic,
-          decoration: BoxDecoration(
-            color: selected
-                ? AppColors.spotlight.withValues(alpha: 0.22)
-                : Colors.transparent,
-            borderRadius: AppRadius.borderButton,
-            border: Border.all(
-              color: selected
-                  ? AppColors.spotlight.withValues(alpha: 0.55)
-                  : Colors.transparent,
-              width: 1.1,
-            ),
-          ),
-          child: IconButton(
-            onPressed: onPressed,
-            visualDensity: VisualDensity.compact,
-            style: IconButton.styleFrom(
-              minimumSize: const Size.square(38),
-              backgroundColor: Colors.transparent,
-              foregroundColor: selected
-                  ? AppColors.spotlight
-                  : AppColors.textSecondary,
-            ),
-            icon: Icon(icon, size: 19),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _BulkActionBar extends StatelessWidget {
-  const _BulkActionBar({
-    super.key,
-    required this.selectedCount,
-    required this.allLoadedSelected,
-    required this.busyLabel,
-    required this.favoriteTarget,
-    required this.playedTarget,
-    required this.showUserStates,
-    required this.onSelectAll,
-    required this.onFavorite,
-    required this.onPlayed,
-    required this.onDelete,
-    required this.onPlayQueue,
-    required this.onClose,
-  });
-
-  final int selectedCount;
-  final bool allLoadedSelected;
-  final String? busyLabel;
-  final bool favoriteTarget;
-  final bool playedTarget;
-  final bool showUserStates;
-  final VoidCallback onSelectAll;
-  final VoidCallback onFavorite;
-  final VoidCallback onPlayed;
-  final VoidCallback onDelete;
-  final VoidCallback onPlayQueue;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) {
-    final busy = busyLabel != null;
-    return Material(
-      color: Colors.transparent,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: AppGlass.visionOSDecoration(
-          radius: AppRadius.capsule,
-          elevated: true,
-          glowColor: const Color(0x404A90E2),
-          borderOpacity: 0.35,
-        ),
-        child: Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          alignment: WrapAlignment.center,
-          children: [
-            if (busy)
-              const SizedBox.square(
-                dimension: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            else
-              const Icon(
-                Icons.check_circle_rounded,
-                size: 20,
-                color: AppColors.spotlight,
-              ),
-            Text(
-              busy ? '$busyLabel…' : '已选择 $selectedCount 项',
-              style: const TextStyle(
-                fontWeight: FontWeight.w600,
-                fontSize: 13.5,
-              ),
-            ),
-            const SizedBox(width: 2),
-            TextButton.icon(
-              onPressed: busy || allLoadedSelected ? null : onSelectAll,
-              icon: const Icon(Icons.select_all_rounded, size: 18),
-              label: const Text('全选已加载'),
-            ),
-            OutlinedButton.icon(
-              key: const ValueKey('bulk-play-queue-button'),
-              onPressed: busy || selectedCount == 0 ? null : onPlayQueue,
-              icon: const Icon(Icons.playlist_play_rounded, size: 18),
-              label: const Text('连续播放'),
-            ),
-            if (showUserStates) ...[
-              OutlinedButton.icon(
-                key: const ValueKey('bulk-favorite-button'),
-                onPressed: busy || selectedCount == 0 ? null : onFavorite,
-                icon: Icon(
-                  favoriteTarget
-                      ? Icons.favorite_border_rounded
-                      : Icons.heart_broken_rounded,
-                  size: 18,
-                ),
-                label: Text(favoriteTarget ? '收藏' : '取消收藏'),
-              ),
-              OutlinedButton.icon(
-                key: const ValueKey('bulk-played-button'),
-                onPressed: busy || selectedCount == 0 ? null : onPlayed,
-                icon: Icon(
-                  playedTarget
-                      ? Icons.done_all_rounded
-                      : Icons.remove_done_rounded,
-                  size: 18,
-                ),
-                label: Text(playedTarget ? '标为已观看' : '标为未观看'),
-              ),
-            ],
-            OutlinedButton.icon(
-              key: const ValueKey('bulk-delete-button'),
-              onPressed: busy || selectedCount == 0 ? null : onDelete,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.error,
-                side: BorderSide(color: AppColors.error.withValues(alpha: 0.4)),
-              ),
-              icon: const Icon(
-                Icons.delete_outline_rounded,
-                size: 18,
-                color: AppColors.error,
-              ),
-              label: const Text(
-                '批量删除',
-                style: TextStyle(color: AppColors.error),
-              ),
-            ),
-            IconButton(
-              tooltip: '退出批量选择',
-              onPressed: busy ? null : onClose,
-              icon: const Icon(Icons.close_rounded, size: 19),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _LibraryFilters {
-  const _LibraryFilters({
-    required this.kind,
-    required this.status,
-    this.resolution = MediaResolutionFilter.all,
-    this.minCommunityRating,
-    required this.productionYear,
-    this.collapseBoxSets = false,
-    this.tag,
-  });
-
-  final MediaLibraryKindFilter kind;
-  final MediaLibraryStatusFilter status;
-  final MediaResolutionFilter resolution;
-  final double? minCommunityRating;
-  final int? productionYear;
-  final bool collapseBoxSets;
-  final String? tag;
-}
-
-class _LibraryFilterDialog extends StatefulWidget {
-  const _LibraryFilterDialog({
-    required this.initialValue,
-    this.availableTags = const [],
-  });
-
-  final _LibraryFilters initialValue;
-  final List<String> availableTags;
-
-  @override
-  State<_LibraryFilterDialog> createState() => _LibraryFilterDialogState();
-}
-
-class _LibraryFilterDialogState extends State<_LibraryFilterDialog> {
-  late MediaLibraryKindFilter _kind = widget.initialValue.kind;
-  late MediaLibraryStatusFilter _status = widget.initialValue.status;
-  late MediaResolutionFilter _resolution = widget.initialValue.resolution;
-  late double? _minCommunityRating = widget.initialValue.minCommunityRating;
-  late bool _collapseBoxSets = widget.initialValue.collapseBoxSets;
-  late String? _tag = widget.initialValue.tag;
-  late final TextEditingController _yearController = TextEditingController(
-    text: widget.initialValue.productionYear?.toString() ?? '',
-  );
-  String? _yearError;
-  String _tagSearchQuery = '';
-
-  @override
-  void dispose() {
-    _yearController.dispose();
-    super.dispose();
-  }
-
-  void _apply() {
-    final text = _yearController.text.trim();
-    final year = text.isEmpty ? null : int.tryParse(text);
-    final maxYear = DateTime.now().year + 1;
-    if (text.isNotEmpty && (year == null || year < 1888 || year > maxYear)) {
-      setState(() => _yearError = '请输入 1888–$maxYear 之间的年份');
-      return;
-    }
-    Navigator.of(context).pop(
-      _LibraryFilters(
-        kind: _kind,
-        status: _status,
-        resolution: _resolution,
-        minCommunityRating: _minCommunityRating,
-        productionYear: year,
-        collapseBoxSets: _collapseBoxSets,
-        tag: _tag,
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('筛选媒体库'),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 480),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('内容类型', style: TextStyle(fontWeight: FontWeight.w600)),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final option in MediaLibraryKindFilter.values)
-                    FilterChip(
-                      label: Text(option.label),
-                      selected: _kind == option,
-                      onSelected: (_) => setState(() => _kind = option),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 22),
-              const Text('观看状态', style: TextStyle(fontWeight: FontWeight.w600)),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final option in MediaLibraryStatusFilter.values)
-                    FilterChip(
-                      label: Text(option.label),
-                      selected: _status == option,
-                      onSelected: (_) => setState(() => _status = option),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 22),
-              const Text('画质规格', style: TextStyle(fontWeight: FontWeight.w600)),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final option in MediaResolutionFilter.values)
-                    FilterChip(
-                      label: Text(option.label),
-                      selected: _resolution == option,
-                      onSelected: (_) => setState(() => _resolution = option),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 22),
-              const Text('最低评分', style: TextStyle(fontWeight: FontWeight.w600)),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final rating in [null, 6.0, 7.0, 8.0])
-                    FilterChip(
-                      label: Text(
-                        rating == null
-                            ? '全部评分'
-                            : '${rating.toStringAsFixed(1)}+ 分',
-                      ),
-                      selected: _minCommunityRating == rating,
-                      onSelected: (_) =>
-                          setState(() => _minCommunityRating = rating),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 22),
-              TextField(
-                key: const ValueKey('library-year-filter'),
-                controller: _yearController,
-                keyboardType: TextInputType.number,
-                onChanged: (_) {
-                  if (_yearError != null) setState(() => _yearError = null);
-                },
-                decoration: InputDecoration(
-                  labelText: '上映年份',
-                  hintText: '留空表示所有年份',
-                  errorText: _yearError,
-                  prefixIcon: const Icon(Icons.calendar_month_rounded),
-                ),
-              ),
-              const SizedBox(height: 22),
-              const Text('合集展示', style: TextStyle(fontWeight: FontWeight.w600)),
-              const SizedBox(height: 10),
-              FilterChip(
-                key: const ValueKey('library-collapse-boxsets-filter'),
-                label: const Text('按合集分组'),
-                selected: _collapseBoxSets,
-                onSelected: (selected) =>
-                    setState(() => _collapseBoxSets = selected),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                _collapseBoxSets
-                    ? '已开启：属于同一合集的影片将收拢为一个合集卡片展示。'
-                    : '未开启（默认）：平铺展示所有独立影片，不按合集或演员名收束聚集。',
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: AppColors.textTertiary,
-                ),
-              ),
-              if (widget.availableTags.isNotEmpty) ...[
-                const SizedBox(height: 22),
-                Row(
-                  children: [
-                    const Text(
-                      '标签分类',
-                      style: TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    if (_tag != null) ...[
-                      const SizedBox(width: 8),
-                      Text(
-                        '已选: #$_tag',
-                        style: const TextStyle(
-                          color: AppColors.spotlight,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                if (widget.availableTags.length > 8) ...[
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    height: 36,
-                    child: TextField(
-                      decoration: InputDecoration(
-                        hintText: '搜索标签...',
-                        prefixIcon: const Icon(Icons.search_rounded, size: 16),
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(vertical: 8),
-                        border: OutlineInputBorder(
-                          borderRadius: AppRadius.borderInput,
-                          borderSide: BorderSide(
-                            color: Colors.white.withValues(alpha: 0.15),
-                          ),
-                        ),
-                      ),
-                      style: const TextStyle(fontSize: 12),
-                      onChanged: (val) => setState(
-                        () => _tagSearchQuery = val.trim().toLowerCase(),
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    FilterChip(
-                      label: const Text('全部标签'),
-                      selected: _tag == null,
-                      onSelected: (_) => setState(() => _tag = null),
-                    ),
-                    for (final tag in widget.availableTags.where(
-                      (t) =>
-                          _tagSearchQuery.isEmpty ||
-                          t.toLowerCase().contains(_tagSearchQuery),
-                    ))
-                      FilterChip(
-                        key: ValueKey('tag-filter-$tag'),
-                        label: Text('#$tag'),
-                        selected: _tag == tag,
-                        onSelected: (selected) =>
-                            setState(() => _tag = selected ? tag : null),
-                      ),
-                  ],
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () {
-            setState(() {
-              _kind = MediaLibraryKindFilter.all;
-              _status = MediaLibraryStatusFilter.all;
-              _resolution = MediaResolutionFilter.all;
-              _minCommunityRating = null;
-              _collapseBoxSets = false;
-              _tag = null;
-              _tagSearchQuery = '';
-              _yearController.clear();
-              _yearError = null;
-            });
-          },
-          child: const Text('重置'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
-        ),
-        FilledButton(onPressed: _apply, child: const Text('应用筛选')),
-      ],
-    );
-  }
-}
-
-class _LibraryBreadcrumb extends StatelessWidget {
-  const _LibraryBreadcrumb({required this.path, required this.onSelected});
-
-  final List<MediaItem> path;
-  final ValueChanged<int> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    return Wrap(
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 4,
-      runSpacing: 4,
-      children: [
-        for (var index = 0; index < path.length; index++) ...[
-          if (index > 0)
-            const Icon(
-              Icons.chevron_right_rounded,
-              size: 18,
-              color: AppColors.textTertiary,
-            ),
-          TextButton(
-            onPressed: index == path.length - 1
-                ? null
-                : () => onSelected(index),
-            style: TextButton.styleFrom(
-              minimumSize: const Size(0, 36),
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-            ),
-            child: Text(path[index].name),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class _LibrarySelector extends StatelessWidget {
-  const _LibrarySelector({
-    required this.libraries,
-    required this.selectedId,
-    required this.onSelected,
-  });
-
-  final List<MediaItem> libraries;
-  final String? selectedId;
-  final ValueChanged<MediaItem> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final cardWidth = constraints.maxWidth < 640
-            ? (constraints.maxWidth * 0.76).clamp(220.0, 300.0)
-            : 210.0;
-        return PeekHorizontalRail(
-          railId: 'library-selector',
-          semanticLabel: '选择媒体库',
-          height: 86,
-          itemCount: libraries.length,
-          itemExtent: cardWidth,
-          spacing: 12,
-          itemBuilder: (context, index) {
-            final library = libraries[index];
-            return _LibraryChoice(
-              library: library,
-              selected: library.id == selectedId,
-              onSelected: onSelected,
-            );
-          },
-        );
-      },
-    );
-  }
-}
-
-class _LibraryChoice extends StatelessWidget {
-  const _LibraryChoice({
-    required this.library,
-    required this.selected,
-    required this.onSelected,
-  });
-
-  final MediaItem library;
-  final bool selected;
-  final ValueChanged<MediaItem> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      selected: selected,
-      button: true,
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: AppRadius.borderCard,
-        child: InkWell(
-          onTap: () => onSelected(library),
-          borderRadius: AppRadius.borderCard,
-          child: AnimatedContainer(
-            duration: AppMotion.fast,
-            height: 86,
-            padding: const EdgeInsets.all(14),
-            decoration: AppGlass.decoration(
-              radius: AppRadius.card,
-              selected: selected,
-            ),
-            child: Row(
-              children: [
-                _LibraryIcon(item: library, selected: selected),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        library.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        selected ? '正在浏览' : '打开媒体库',
-                        style: const TextStyle(
-                          color: AppColors.textTertiary,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _LibraryIcon extends StatelessWidget {
-  const _LibraryIcon({required this.item, required this.selected});
-
-  final MediaItem item;
-  final bool selected;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 48,
-      height: 48,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: selected
-            ? AppColors.spotlight.withValues(alpha: 0.12)
-            : AppColors.surfaceHigh,
-        borderRadius: AppRadius.borderInput,
-      ),
-      child: PeekMediaImage(
-        uri: item.imageUri,
-        headers: item.imageHeaders,
-        kind: PeekMediaImageKind.library,
-        placeholderBackground: selected
-            ? AppColors.spotlight.withValues(alpha: 0.12)
-            : AppColors.surfaceHigh,
-        placeholderIconColor: selected
-            ? AppColors.spotlight
-            : AppColors.textTertiary,
-        placeholderIconSize: 22,
-      ),
-    );
-  }
-}
-
-class _MediaCard extends ConsumerWidget {
-  const _MediaCard({
-    required this.item,
-    required this.selectionMode,
-    required this.selected,
-    required this.onOpen,
-    required this.onToggleSelection,
-    required this.onEnterSelection,
-    this.onDelete,
-  });
-
-  final MediaItem item;
-  final bool selectionMode;
-  final bool selected;
-  final VoidCallback onOpen;
-  final VoidCallback onToggleSelection;
-  final VoidCallback? onEnterSelection;
-  final VoidCallback? onDelete;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final livePos = ref.watch(
-      globalPlaybackCoordinatorProvider.select((s) => s.positionFor(item.id)),
-    );
-    final effectivePos = (livePos != null && livePos > Duration.zero)
-        ? livePos
-        : item.resumePosition;
-    final progress = item.runTime == null || item.runTime == Duration.zero
-        ? 0.0
-        : (effectivePos.inMilliseconds / item.runTime!.inMilliseconds).clamp(
-            0.0,
-            1.0,
-          );
-    final browsable =
-        item.kind == MediaItemKind.folder ||
-        item.kind == MediaItemKind.series ||
-        item.kind == MediaItemKind.season;
-    return PeekMediaPosterCard(
-      item: item,
-      cardKey: ValueKey('media-card-artwork-${item.id}'),
-      semanticLabel: '${item.name}，${_kindLabel(item.kind)}',
-      subtitle: _metadata(item),
-      selected: selected,
-      progress: progress,
-      onTap: selectionMode ? onToggleSelection : onOpen,
-      onLongPress: selectionMode ? onToggleSelection : onEnterSelection,
-      topLeftOverlay: selectionMode
-          ? PeekSelectionBadge(selected: selected)
-          : (item.favorite ? const PeekFavoriteBadge() : null),
-      topRightOverlay: item.played ? const PeekPlayedBadge() : null,
-      bottomLeftOverlay: browsable ? const _BrowseBadge() : null,
-      artwork: _MediaArtwork(item: item),
-      contextMenuItems: (context) => [
-        PeekContextMenuItem(
-          id: 'open',
-          label: browsable ? '打开目录' : '查看详情',
-          icon: browsable
-              ? Icons.folder_open_rounded
-              : Icons.info_outline_rounded,
-          onTap: onOpen,
-        ),
-        if (onEnterSelection != null)
-          PeekContextMenuItem(
-            id: 'select',
-            label: '多选管理',
-            icon: Icons.checklist_rounded,
-            onTap: onEnterSelection,
-          ),
-        if (onDelete != null)
-          PeekContextMenuItem(
-            id: 'delete',
-            label: '从服务器/本地删除',
-            icon: Icons.delete_outline_rounded,
-            danger: true,
-            onTap: onDelete,
-          ),
-      ],
-    );
-  }
-
-  String _metadata(MediaItem item) {
-    final parts = <String>[_kindLabel(item.kind)];
-    if (item.productionYear != null) parts.add('${item.productionYear}');
-    if (item.runTime != null && item.runTime!.inMinutes > 0) {
-      parts.add('${item.runTime!.inMinutes} 分钟');
-    }
-    return parts.join(' · ');
-  }
-}
-
-class _BrowseBadge extends StatelessWidget {
-  const _BrowseBadge();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-      decoration: const BoxDecoration(
-        color: Colors.black54,
-        borderRadius: AppRadius.borderCapsule,
-      ),
-      child: const Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text('进入', style: TextStyle(fontSize: 10)),
-          SizedBox(width: 3),
-          Icon(Icons.arrow_forward_rounded, size: 13),
-        ],
-      ),
-    );
-  }
-}
-
-class _MediaArtwork extends StatelessWidget {
-  const _MediaArtwork({required this.item});
-
-  final MediaItem item;
-
-  @override
-  Widget build(BuildContext context) {
-    return PeekMediaImage(
-      uri: item.imageUri,
-      headers: item.imageHeaders,
-      kind: PeekMediaImageKind.poster,
-      fit: BoxFit.cover,
-      placeholderIcon: _kindIcon(item.kind),
-    );
-  }
-}
-
-class _InlineLibraryError extends StatelessWidget {
-  const _InlineLibraryError({required this.message, required this.onRetry});
-
-  final String message;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppColors.error.withValues(alpha: 0.08),
-        borderRadius: AppRadius.borderInput,
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.error.withValues(alpha: 0.12),
-            blurRadius: 20,
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.error_outline_rounded, color: AppColors.error),
-          const SizedBox(width: 12),
-          Expanded(child: Text(message)),
-          TextButton(onPressed: onRetry, child: const Text('重试')),
-        ],
-      ),
-    );
-  }
-}
-
-class _PaginationFooter extends StatelessWidget {
-  const _PaginationFooter({
-    required this.loadedCount,
-    required this.totalCount,
-    required this.hasMore,
-    required this.loading,
-    required this.error,
-    required this.onLoadMore,
-  });
-
-  final int loadedCount;
-  final int totalCount;
-  final bool hasMore;
-  final bool loading;
-  final String? error;
-  final VoidCallback onLoadMore;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 28),
-      child: Center(
-        child: AnimatedSwitcher(
-          duration: AppMotion.fast,
-          child: loading
-              ? const Row(
-                  key: ValueKey('loading-more'),
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                    SizedBox(width: 10),
-                    Text('正在加载更多…'),
-                  ],
-                )
-              : error != null
-              ? Row(
-                  key: const ValueKey('load-more-error'),
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        error!,
-                        style: const TextStyle(color: AppColors.error),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    TextButton(onPressed: onLoadMore, child: const Text('重试')),
-                  ],
-                )
-              : hasMore
-              ? OutlinedButton.icon(
-                  key: const ValueKey('load-more'),
-                  onPressed: onLoadMore,
-                  icon: const Icon(Icons.expand_more_rounded),
-                  label: Text('加载更多（$loadedCount / $totalCount）'),
-                )
-              : Container(
-                  key: const ValueKey('all-loaded'),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 13,
-                    vertical: 8,
-                  ),
-                  decoration: const BoxDecoration(
-                    color: AppColors.surfaceLow,
-                    borderRadius: AppRadius.borderCapsule,
-                  ),
-                  child: Text(
-                    '已加载全部 $loadedCount 项',
-                    style: const TextStyle(
-                      color: AppColors.textTertiary,
-                      fontSize: 11,
-                    ),
-                  ),
-                ),
-        ),
-      ),
-    );
-  }
-}
-
-class _LoadingLibrary extends StatelessWidget {
-  const _LoadingLibrary();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          CircularProgressIndicator(),
-          SizedBox(height: 18),
-          Text('正在从服务器读取媒体库…'),
-        ],
-      ),
-    );
-  }
-}
-
-class _ItemsLoadingGrid extends StatelessWidget {
-  const _ItemsLoadingGrid();
-
-  @override
-  Widget build(BuildContext context) {
-    return const SizedBox(
-      height: 220,
-      child: Center(child: CircularProgressIndicator()),
-    );
-  }
-}
-
-class _EmptyLibrary extends StatelessWidget {
-  const _EmptyLibrary({this.filtered = false, this.onClearFilters});
-
-  final bool filtered;
-  final VoidCallback? onClearFilters;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      constraints: const BoxConstraints(minHeight: 220),
-      padding: const EdgeInsets.all(24),
-      decoration: const BoxDecoration(
-        color: AppColors.surfaceLow,
-        borderRadius: AppRadius.borderCard,
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            filtered ? Icons.filter_alt_off_rounded : Icons.inbox_rounded,
-            size: 34,
-            color: AppColors.textTertiary,
-          ),
-          const SizedBox(height: 12),
-          Text(
-            filtered ? '没有符合当前筛选条件的内容' : '这个媒体库暂时没有可显示的内容',
-            textAlign: TextAlign.center,
-          ),
-          if (filtered && onClearFilters != null) ...[
-            const SizedBox(height: 16),
-            OutlinedButton.icon(
-              onPressed: onClearFilters,
-              icon: const Icon(Icons.restart_alt_rounded),
-              label: const Text('清除筛选'),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _LibraryMessage extends StatelessWidget {
-  const _LibraryMessage({
-    required this.icon,
-    required this.title,
-    required this.message,
-    required this.actionLabel,
-    required this.onAction,
-    this.embedded = false,
-  });
-
-  final IconData icon;
-  final String title;
-  final String message;
-  final String actionLabel;
-  final VoidCallback? onAction;
-  final bool embedded;
-
-  @override
-  Widget build(BuildContext context) {
-    final content = Container(
-      width: 540,
-      padding: const EdgeInsets.all(36),
-      decoration: AppGlass.decoration(radius: AppRadius.stage, elevated: true),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 42, color: AppColors.spotlight),
-          const SizedBox(height: 20),
-          Text(title, style: Theme.of(context).textTheme.headlineSmall),
-          const SizedBox(height: 10),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          if (onAction != null) ...[
-            const SizedBox(height: 22),
-            OutlinedButton.icon(
-              onPressed: onAction,
-              icon: Icon(
-                actionLabel.contains('添加')
-                    ? Icons.create_new_folder_rounded
-                    : Icons.refresh_rounded,
-              ),
-              label: Text(actionLabel),
-            ),
-          ],
-        ],
-      ),
-    );
-    if (embedded) return Center(child: content);
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: content,
-      ),
-    );
-  }
-}
-
-bool _sameLocalLibraries(
-  List<LocalMediaLibrary> left,
-  List<LocalMediaLibrary> right,
-) {
-  if (left.length != right.length) return false;
-  for (var index = 0; index < left.length; index++) {
-    if (left[index].id != right[index].id ||
-        left[index].path != right[index].path) {
-      return false;
-    }
-  }
-  return true;
-}
-
-String _kindLabel(MediaItemKind kind) {
-  return switch (kind) {
-    MediaItemKind.movie => '电影',
-    MediaItemKind.series => '剧集',
-    MediaItemKind.season => '季',
-    MediaItemKind.episode => '单集',
-    MediaItemKind.video => '视频',
-    MediaItemKind.audio => '音乐',
-    MediaItemKind.person => '人物',
-    MediaItemKind.folder => '文件夹',
-  };
-}
-
-IconData _kindIcon(MediaItemKind kind) {
-  return switch (kind) {
-    MediaItemKind.movie => Icons.movie_rounded,
-    MediaItemKind.series => Icons.live_tv_rounded,
-    MediaItemKind.season => Icons.video_collection_rounded,
-    MediaItemKind.episode => Icons.play_circle_outline_rounded,
-    MediaItemKind.video => Icons.videocam_rounded,
-    MediaItemKind.audio => Icons.album_rounded,
-    MediaItemKind.person => Icons.person_outline_rounded,
-    MediaItemKind.folder => Icons.folder_rounded,
-  };
 }

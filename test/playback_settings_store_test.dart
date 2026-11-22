@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:embyplayer/src/features/player/data/playback_settings_store.dart';
-import 'package:embyplayer/src/features/player/domain/playback_settings.dart';
+import 'package:embyplayer/src/core/domain/playback_settings.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
