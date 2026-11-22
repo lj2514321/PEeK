@@ -171,8 +171,15 @@ class PlayerWindowCoordinator {
     global.minimize();
   }
 
-  Future<void> openOrSwitch(PlayerWindowPayload payload) async {
-    if (kIsWeb || !Platform.isWindows) return;
+  /// Opens the player window, or switches the media in the one already open.
+  ///
+  /// Returns false when the window could not be created or switched. The
+  /// caller must have a fallback, and this used to hide that: it caught the
+  /// failure, printed it, and returned normally, so `AppRoutes`' fallback to an
+  /// in-window `PlaybackPage` was unreachable and pressing Play could do nothing
+  /// at all.
+  Future<bool> openOrSwitch(PlayerWindowPayload payload) async {
+    if (kIsWeb || !Platform.isWindows) return false;
 
     final global = ref.read(globalPlaybackCoordinatorProvider.notifier);
     global.registerWindowPlayback(
@@ -184,33 +191,43 @@ class PlayerWindowCoordinator {
     );
 
     if (_playerWindow == null) {
-      try {
-        final controller = await WindowController.create(
-          WindowConfiguration(arguments: jsonEncode(payload.toJson())),
-        );
-        _playerWindow = controller;
-        await controller.show();
-      } catch (e) {
-        debugPrint('[PlayerWindowCoordinator] Failed to create window: $e');
+      if (!await _createWindow(payload)) {
+        // Nothing is playing, so the optimistic "playing in its own window"
+        // state must not survive this.
+        global.clearActivePlayback();
+        return false;
       }
-    } else {
-      try {
-        await _channel.invokeMethod(
-          PlayerWindowProtocol.methodSwitchMedia,
-          payload.toJson(),
-        );
-        await _playerWindow!.show();
-      } catch (e) {
-        debugPrint('[PlayerWindowCoordinator] Failed to switch media: $e');
-        // If window crashed or closed without notification, recreate it
-        try {
-          final controller = await WindowController.create(
-            WindowConfiguration(arguments: jsonEncode(payload.toJson())),
-          );
-          _playerWindow = controller;
-          await controller.show();
-        } catch (_) {}
-      }
+      return true;
+    }
+
+    try {
+      await _channel.invokeMethod(
+        PlayerWindowProtocol.methodSwitchMedia,
+        payload.toJson(),
+      );
+      await _playerWindow!.show();
+      return true;
+    } catch (e) {
+      debugPrint('[PlayerWindowCoordinator] Failed to switch media: $e');
+      // If the window crashed or closed without notifying us, recreate it once.
+      if (await _createWindow(payload)) return true;
+      global.clearActivePlayback();
+      return false;
+    }
+  }
+
+  Future<bool> _createWindow(PlayerWindowPayload payload) async {
+    try {
+      final controller = await WindowController.create(
+        WindowConfiguration(arguments: jsonEncode(payload.toJson())),
+      );
+      _playerWindow = controller;
+      await controller.show();
+      return true;
+    } catch (e) {
+      debugPrint('[PlayerWindowCoordinator] Failed to create window: $e');
+      _playerWindow = null;
+      return false;
     }
   }
 

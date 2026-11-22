@@ -318,6 +318,28 @@ class GlobalPlaybackCoordinator extends Notifier<GlobalPlaybackState> {
           : plan.startPosition,
     );
 
+    // Resolved before any await so the fallback below never touches a
+    // `BuildContext` after an async gap.
+    final navigator =
+        (context != null ? Navigator.maybeOf(context) : null) ??
+        EmbyPlayerApp.rootNavigatorKey.currentState;
+
+    void pushFullPage() {
+      state = state.copyWith(mode: PlaybackPresentationMode.full);
+      navigator?.push<void>(
+        TheatricalIrisPageRoute(
+          builder: (context) => PlaybackPage(
+            account: account,
+            item: item,
+            plan: updatedPlan,
+            queue: queue,
+            runtime: runtime,
+            isResumingFromMini: true,
+          ),
+        ),
+      );
+    }
+
     if (!kIsWeb && Platform.isWindows && !AppMotion.isTest) {
       closeMiniSilently();
       final payload = PlayerWindowPayload(
@@ -327,28 +349,17 @@ class GlobalPlaybackCoordinator extends Notifier<GlobalPlaybackState> {
         queue: queue,
       );
       unawaited(
-        ref.read(playerWindowCoordinatorProvider).openOrSwitch(payload),
+        ref.read(playerWindowCoordinatorProvider).openOrSwitch(payload)
+        // Expanding into a window that will not open must not strand the
+        // user in a hidden player.
+        .then((opened) {
+          if (!opened) pushFullPage();
+        }),
       );
       return;
     }
 
-    state = state.copyWith(mode: PlaybackPresentationMode.full);
-    final navigator =
-        (context != null ? Navigator.maybeOf(context) : null) ??
-        EmbyPlayerApp.rootNavigatorKey.currentState;
-
-    navigator?.push<void>(
-      TheatricalIrisPageRoute(
-        builder: (context) => PlaybackPage(
-          account: account,
-          item: item,
-          plan: updatedPlan,
-          queue: queue,
-          runtime: runtime,
-          isResumingFromMini: true,
-        ),
-      ),
-    );
+    pushFullPage();
   }
 
   Future<void> togglePlayPause() async {

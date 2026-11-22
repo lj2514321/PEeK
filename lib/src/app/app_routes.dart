@@ -130,8 +130,18 @@ abstract final class AppRoutes {
           skipIntroPreferences: skipIntroPreferences,
           danmakuPreferences: danmakuPreferences,
         );
-        await coordinator.openOrSwitch(payload);
-        return;
+        if (await coordinator.openOrSwitch(payload)) return;
+        // The window could not be created. Fall through to the in-window page
+        // below instead of returning: "Play did nothing" is the one failure
+        // this path must never produce.
+        debugPrint(
+          '[AppRoutes] Player window unavailable, playing in the main window.',
+        );
+        if (context.mounted) {
+          ScaffoldMessenger.maybeOf(
+            context,
+          )?.showSnackBar(const SnackBar(content: Text('独立播放窗口打不开，已在主窗口播放。')));
+        }
       } catch (e) {
         debugPrint(
           '[AppRoutes] Failed to open playback in dedicated window, falling back: $e',
