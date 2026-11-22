@@ -203,7 +203,11 @@ class DownloadManagerService {
           if (await file.exists()) {
             await file.delete();
           }
-        } catch (_) {}
+        } catch (error) {
+          // Not fatal — the task record still has to go — but the partial file
+          // is now orphaned on disk, so say where.
+          debugPrint('[download] could not delete ${task.savePath}: $error');
+        }
       }
 
       final updated = List<DownloadTaskItem>.from(tasks)..removeAt(index);
@@ -261,6 +265,7 @@ class DownloadManagerService {
 
     var lastBytes = existingBytes;
     var lastTime = DateTime.now();
+    RandomAccessFile? fileHandle;
 
     try {
       final response = await _dio.get<ResponseBody>(
@@ -281,6 +286,11 @@ class DownloadManagerService {
       final raf = await file.open(
         mode: existingBytes > 0 ? FileMode.append : FileMode.write,
       );
+      // Closed on every path, including the failures below. On Windows an open
+      // handle keeps the file locked, so an unclosed one made the partial file
+      // impossible to delete and impossible to resume: the task vanished from
+      // the list while its bytes stayed on disk forever.
+      fileHandle = raf;
 
       var downloadedBytes = existingBytes;
       final stream = response.data?.stream;
@@ -310,6 +320,7 @@ class DownloadManagerService {
       }
 
       await raf.close();
+      fileHandle = null;
 
       if (!cancelToken.isCancelled) {
         _completeTask(task.id, totalBytes: downloadedBytes);
@@ -323,6 +334,8 @@ class DownloadManagerService {
     } catch (e) {
       _failTask(task.id, e.toString());
     } finally {
+      await fileHandle?.close();
+      fileHandle = null;
       _cancelTokens.remove(task.id);
       _scheduleNext(headers: headers);
     }
