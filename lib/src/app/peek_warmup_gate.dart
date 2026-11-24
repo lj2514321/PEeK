@@ -659,8 +659,9 @@ class _VisionWarmupSplashView extends StatelessWidget {
                                       borderRadius: BorderRadius.circular(2),
                                       boxShadow: [
                                         BoxShadow(
-                                          color: AppColors.spotlight
-                                              .withValues(alpha: 0.30),
+                                          color: AppColors.spotlight.withValues(
+                                            alpha: 0.30,
+                                          ),
                                           blurRadius: 10,
                                           spreadRadius: -1,
                                         ),
