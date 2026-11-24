@@ -120,11 +120,11 @@ class DetailPosterArt extends StatelessWidget {
         ),
         boxShadow: !decorated
             ? null
-            : const [
+            : [
                 BoxShadow(
-                  color: Color(0x73000000),
+                  color: Colors.black.withValues(alpha: 0x73 / 255),
                   blurRadius: 32,
-                  offset: Offset(0, 16),
+                  offset: const Offset(0, 16),
                 ),
               ],
       ),
@@ -139,7 +139,7 @@ class DetailPosterArt extends StatelessWidget {
     );
     if (!decorated) return art;
     return PosterAmbientGlow(
-      glowColor: const Color(0x454A90E2),
+      glowColor: AppColors.glowBlue.withValues(alpha: 0x45 / 255),
       borderRadius: AppRadius.value,
       child: art,
     );

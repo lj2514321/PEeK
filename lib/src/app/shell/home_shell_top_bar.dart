@@ -4,6 +4,7 @@ import 'package:embyplayer/src/app/app_routes.dart';
 import 'package:embyplayer/src/app/shell/home_shell_rail.dart';
 import 'package:embyplayer/src/core/domain/server.dart';
 import 'package:embyplayer/src/core/presentation/app_chrome.dart';
+import 'package:embyplayer/src/core/presentation/app_glass.dart';
 import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/core/presentation/peek_motion.dart';
 import 'package:flutter/foundation.dart';
@@ -77,7 +78,10 @@ class HomeShellTopCommandBar extends StatelessWidget {
             if (!isRouteTransitioning)
               Positioned.fill(
                 child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 34, sigmaY: 34),
+                  filter: ImageFilter.blur(
+                    sigmaX: AppGlass.blurImmersive,
+                    sigmaY: AppGlass.blurImmersive,
+                  ),
                   child: const SizedBox.expand(),
                 ),
               ),

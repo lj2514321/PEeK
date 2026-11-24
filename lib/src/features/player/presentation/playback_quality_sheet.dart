@@ -19,7 +19,7 @@ class PlaybackQualitySheet extends StatelessWidget {
           child: GlassSheet(
             borderRadius: AppRadius.borderStage,
             radius: AppRadius.stage,
-            blur: 28,
+            blur: AppGlass.blurPanel,
             child: ConstrainedBox(
               constraints: BoxConstraints(
                 maxWidth: 560,

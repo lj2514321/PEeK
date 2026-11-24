@@ -4,6 +4,7 @@ import 'package:embyplayer/src/app/peek_detail_prewarm.dart';
 import 'package:embyplayer/src/app/peek_warmup_gate.dart';
 import 'package:embyplayer/src/app/shell/home_shell.dart';
 import 'package:embyplayer/src/core/presentation/app_chrome.dart';
+import 'package:embyplayer/src/core/presentation/app_glass.dart';
 import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/core/presentation/cinematic_scroll_behavior.dart';
 import 'package:embyplayer/src/core/presentation/peek_smooth_scroll.dart';
@@ -261,7 +262,10 @@ class _WindowControls extends StatelessWidget {
       child: ClipRRect(
         borderRadius: AppRadius.borderRadius,
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 34, sigmaY: 34),
+          filter: ImageFilter.blur(
+            sigmaX: AppGlass.blurImmersive,
+            sigmaY: AppGlass.blurImmersive,
+          ),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: Row(
@@ -321,6 +325,7 @@ class _WindowCaptionActionState extends State<_WindowCaptionAction> {
   @override
   Widget build(BuildContext context) {
     final hoverColor = widget.isClose
+        // dart-define-allow-color: Windows 11 close button hover red
         ? const Color(0xFFE81123).withValues(alpha: 0.88)
         : Colors.white.withValues(alpha: 0.22);
     final iconColor = _hovered

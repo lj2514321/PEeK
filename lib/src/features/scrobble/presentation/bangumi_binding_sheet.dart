@@ -1,3 +1,4 @@
+import 'package:embyplayer/src/core/presentation/app_glass.dart';
 import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/core/presentation/peek_glass_dialog.dart';
 import 'package:embyplayer/src/features/scrobble/data/bangumi_scrobble_service.dart';
@@ -106,7 +107,7 @@ class _BangumiBindingSheetState extends State<BangumiBindingSheet> {
   Widget build(BuildContext context) {
     return PeekGlassDialogSurface(
       maxWidth: 500,
-      blur: 24.0,
+      blur: AppGlass.blurPanel,
       padding: const EdgeInsets.all(24),
       child: _loading
           ? const SizedBox(

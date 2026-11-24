@@ -21,6 +21,7 @@ String formatPlaybackQueueTime(Duration value) {
 Color subtitleForegroundColor(SubtitleAppearance appearance) {
   return switch (appearance) {
     SubtitleAppearance.cinema => Colors.white,
+    // dart-define-allow-color: warm subtitle foreground ink
     SubtitleAppearance.warm => const Color(0xFFFFE79A),
     SubtitleAppearance.highContrast => Colors.white,
   };
@@ -28,7 +29,7 @@ Color subtitleForegroundColor(SubtitleAppearance appearance) {
 
 Color subtitleBackgroundColor(SubtitleAppearance appearance) {
   return appearance == SubtitleAppearance.highContrast
-      ? const Color(0xC4000000)
+      ? Colors.black.withValues(alpha: 0xC4 / 255)
       : Colors.transparent;
 }
 
@@ -91,7 +92,7 @@ class PlaybackEpisodeSheet extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           child: GlassSurface(
             radius: 24,
-            blur: 28,
+            blur: AppGlass.blurPanel,
             tint: AppColors.glassStrong,
             elevated: true,
             child: ConstrainedBox(
@@ -150,10 +151,10 @@ class PlaybackEpisodeSheet extends StatelessWidget {
                               color: selected
                                   ? AppColors.glassSelected
                                   : Colors.transparent,
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: AppRadius.borderMenu,
                               child: InkWell(
                                 key: ValueKey('episode-$index'),
-                                borderRadius: BorderRadius.circular(14),
+                                borderRadius: AppRadius.borderMenu,
                                 onTap: selected
                                     ? null
                                     : () => Navigator.of(context).pop(index),
@@ -283,7 +284,7 @@ class _PlaybackSubtitleSheetState extends State<PlaybackSubtitleSheet> {
           padding: const EdgeInsets.all(16),
           child: GlassSurface(
             radius: 24,
-            blur: 28,
+            blur: AppGlass.blurPanel,
             tint: AppColors.glassStrong,
             elevated: true,
             child: ConstrainedBox(
@@ -386,9 +387,10 @@ class _PlaybackSubtitleSheetState extends State<PlaybackSubtitleSheet> {
                             padding: const EdgeInsets.symmetric(horizontal: 18),
                             decoration: BoxDecoration(
                               gradient: const LinearGradient(
+                                // dart-define-allow-color: subtitle preview matte gradient
                                 colors: [Color(0xFF1D2230), Color(0xFF090B10)],
                               ),
-                              borderRadius: BorderRadius.circular(16),
+                              borderRadius: AppRadius.borderCard,
                             ),
                             child: Text(
                               '在光影之间，故事正在发生。',
@@ -523,9 +525,9 @@ class _PlaybackSubtitleSheetState extends State<PlaybackSubtitleSheet> {
                               color: option.selected
                                   ? AppColors.glassSelected
                                   : Colors.transparent,
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: AppRadius.borderMenu,
                               child: InkWell(
-                                borderRadius: BorderRadius.circular(14),
+                                borderRadius: AppRadius.borderMenu,
                                 onTap: () {
                                   Navigator.of(context).pop();
                                   unawaited(option.onSelected());
@@ -689,7 +691,7 @@ class PlaybackChapterSheet extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           child: GlassSurface(
             radius: 24,
-            blur: 28,
+            blur: AppGlass.blurPanel,
             tint: AppColors.glassStrong,
             elevated: true,
             child: ConstrainedBox(
@@ -749,10 +751,10 @@ class PlaybackChapterSheet extends StatelessWidget {
                             color: selected
                                 ? AppColors.glassSelected
                                 : Colors.transparent,
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: AppRadius.borderMenu,
                             child: InkWell(
                               key: ValueKey('chapter-option-$index'),
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: AppRadius.borderMenu,
                               onTap: () => Navigator.of(
                                 context,
                               ).pop(chapter.startPosition),
@@ -848,7 +850,7 @@ class PlaybackTrackSheet extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           child: GlassSurface(
             radius: 24,
-            blur: 28,
+            blur: AppGlass.blurPanel,
             tint: AppColors.glassStrong,
             elevated: true,
             child: ConstrainedBox(
@@ -899,9 +901,9 @@ class PlaybackTrackSheet extends StatelessWidget {
                                   color: option.selected
                                       ? AppColors.glassSelected
                                       : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(14),
+                                  borderRadius: AppRadius.borderMenu,
                                   child: InkWell(
-                                    borderRadius: BorderRadius.circular(14),
+                                    borderRadius: AppRadius.borderMenu,
                                     onTap: () {
                                       Navigator.of(context).pop();
                                       unawaited(option.onSelected());

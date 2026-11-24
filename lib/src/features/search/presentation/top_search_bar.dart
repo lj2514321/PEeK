@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui';
 
 import 'package:embyplayer/src/app/app_routes.dart';
+import 'package:embyplayer/src/core/presentation/app_glass.dart';
 import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/app/app_providers.dart';
 import 'package:embyplayer/src/core/network/network_providers.dart';
@@ -436,12 +437,15 @@ class _SearchDropdownOverlay extends StatelessWidget {
     final panel = ClipRRect(
       borderRadius: AppRadius.borderRadius,
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 38, sigmaY: 38),
+        filter: ImageFilter.blur(
+          sigmaX: AppGlass.blurImmersive,
+          sigmaY: AppGlass.blurImmersive,
+        ),
         child: Container(
           key: const ValueKey('search-dropdown-panel'),
           constraints: BoxConstraints(maxHeight: maxPanelHeight),
           decoration: BoxDecoration(
-            color: const Color(0x8A121A2E),
+            color: AppColors.searchPanelSurface.withValues(alpha: 0x8A / 255),
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
@@ -652,7 +656,7 @@ class _SearchDropdownOverlay extends StatelessWidget {
             children: [
               for (final q in history)
                 InkWell(
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: AppRadius.borderBadge,
                   onTap: () => onHistorySelected(q),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
@@ -661,7 +665,7 @@ class _SearchDropdownOverlay extends StatelessWidget {
                     ),
                     decoration: BoxDecoration(
                       color: Colors.white.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: AppRadius.borderBadge,
                     ),
                     child: Text(
                       q,
@@ -739,7 +743,7 @@ class _SearchResultTile extends StatelessWidget {
     );
 
     final tile = InkWell(
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: AppRadius.borderButton,
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -799,7 +803,7 @@ class _SearchResultTile extends StatelessWidget {
                         const Icon(
                           Icons.star_rounded,
                           size: 11,
-                          color: Color(0xFFFFB800),
+                          color: AppColors.ratingGold,
                         ),
                         const SizedBox(width: 2),
                         Text(

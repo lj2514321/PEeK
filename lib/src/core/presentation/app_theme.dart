@@ -22,13 +22,22 @@ abstract final class AppColors {
   static const spotlightLight = Color(0xFFFFD27D);
   static const onSpotlight = Color(0xFF19140B);
   static const highlightWhite = Color(0xFFFFFFFF);
-  static const indigo = Color(0xFF7DD3FC);
+  static const sky = Color(0xFF7DD3FC);
   static const cyan = Color(0xFF38BDF8);
   static const cyanLight = Color(0xFFBAE6FD);
+  static const accentBlue = Color(0xFF60A5FA);
+  static const glowBlue = Color(0xFF4A90E2);
+  static const ratingGold = Color(0xFFFFB800);
+  static const warningAmber = Color(0xFFF59E0B);
+  static const warningAmberLight = Color(0xFFFBBF24);
   static const violet = Color(0xFFA78BFA);
   static const bangumiAccent = Color(0xFFF09199);
   static const favoriteRose = Color(0xFFFF6B8A);
   static const vignette = Color(0xFF080B12);
+  static const overlayDark = Color(0xFF0D1018);
+  static const diagnosticsSurface = Color(0xFF111520);
+  static const searchPanelSurface = Color(0xFF121A2E);
+  static const playerChromeScrim = Color(0xFF070810);
   static const success = Color(0xFF34D399);
   static const error = Color(0xFFFB7185);
 }
@@ -263,7 +272,7 @@ abstract final class AppTheme {
     const colorScheme = ColorScheme.dark(
       primary: AppColors.spotlight,
       onPrimary: AppColors.onSpotlight,
-      secondary: AppColors.indigo,
+      secondary: AppColors.sky,
       onSecondary: AppColors.textPrimary,
       surface: AppColors.surface,
       onSurface: AppColors.textPrimary,

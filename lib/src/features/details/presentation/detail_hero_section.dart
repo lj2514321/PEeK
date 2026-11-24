@@ -19,7 +19,7 @@ BoxDecoration detailCardDecoration({
   return AppGlass.visionOSDecoration(
     tint: AppColors.canvasLift.withValues(alpha: 0.52),
     elevated: true,
-    glowColor: glowColor ?? AppColors.indigo.withValues(alpha: 0.10),
+    glowColor: glowColor ?? AppColors.sky.withValues(alpha: 0.10),
     borderOpacity: borderOpacity,
     topSheenOpacity: 0.08,
     bottomSheenOpacity: 0.02,
@@ -214,7 +214,7 @@ class DetailStageBackdrop extends StatelessWidget {
                       center: const Alignment(0.56, -0.32),
                       radius: 0.95,
                       colors: [
-                        AppColors.indigo.withValues(alpha: 0.12),
+                        AppColors.sky.withValues(alpha: 0.12),
                         Colors.transparent,
                       ],
                     ),
@@ -736,7 +736,7 @@ class _DetailCopy extends ConsumerWidget {
         _SpecData(
           label: '★ ${item.communityRating!.toStringAsFixed(1)}',
           isHighlight: true,
-          highlightColor: const Color(0xFFFFB800),
+          highlightColor: AppColors.ratingGold,
         ),
       );
     }

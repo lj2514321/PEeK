@@ -16,7 +16,7 @@ class PeekGlassDialogSurface extends StatelessWidget {
     this.maxWidth = 560,
     this.maxHeight,
     this.padding,
-    this.blur = 24.0,
+    this.blur = AppGlass.blurPanel,
     this.glowColor,
     this.borderOpacity = 0.28,
   });

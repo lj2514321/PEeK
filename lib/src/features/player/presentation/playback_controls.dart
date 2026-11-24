@@ -413,16 +413,16 @@ class _PlaybackTopBar extends StatelessWidget {
       child: _PlaybackDragToMoveArea(
         onDoubleTap: onToggleMaximize ?? onFullScreen,
         child: DecoratedBox(
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [
-                Color(0xCC070810),
-                Color(0x66070810),
+                AppColors.playerChromeScrim.withValues(alpha: 0xCC / 255),
+                AppColors.playerChromeScrim.withValues(alpha: 0x66 / 255),
                 Colors.transparent,
               ],
-              stops: [0.0, 0.65, 1.0],
+              stops: const [0.0, 0.65, 1.0],
             ),
           ),
           child: SafeArea(
@@ -460,6 +460,7 @@ class _PlaybackTopBar extends StatelessWidget {
                               ? sourceChangeLabel
                               : 'PEeK PRIVATE CINEMA',
                           style: const TextStyle(
+                            // dart-define-allow-color: muted cinema caption label
                             color: Color(0xFFB7BBC4),
                             fontFamily: 'Cascadia Mono',
                             fontSize: 9,
@@ -696,13 +697,16 @@ class _PlaybackBottomBar extends StatelessWidget {
                 decoration: AppGlass.visionOSDecoration(
                   radius: radius,
                   elevated: false,
-                  glowColor: const Color(0x284A90E2),
+                  glowColor: AppColors.glowBlue.withValues(alpha: 0x28 / 255),
                   borderOpacity: 0.28,
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(radius),
                   child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                    filter: ImageFilter.blur(
+                      sigmaX: AppGlass.blurPanel,
+                      sigmaY: AppGlass.blurPanel,
+                    ),
                     child: Padding(
                       padding: EdgeInsets.fromLTRB(
                         compact ? 12 : 18,
@@ -986,9 +990,11 @@ class _Timeline extends StatelessWidget {
                                     ? AppColors.spotlight
                                     : Colors.white.withValues(alpha: 0.72),
                                 borderRadius: BorderRadius.circular(2),
-                                boxShadow: const [
+                                boxShadow: [
                                   BoxShadow(
-                                    color: Color(0x66000000),
+                                    color: Colors.black.withValues(
+                                      alpha: 0x66 / 255,
+                                    ),
                                     blurRadius: 3,
                                   ),
                                 ],
@@ -1032,7 +1038,7 @@ class _ChapterRail extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           key: const ValueKey('player-chapters'),
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: AppRadius.borderButton,
           onTap: onPressed,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
@@ -1173,7 +1179,7 @@ class _RateButton extends StatelessWidget {
       color: AppColors.surfaceHigh,
       position: PopupMenuPosition.over,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppRadius.borderMenu,
         side: BorderSide(color: Colors.white.withValues(alpha: 0.14)),
       ),
       itemBuilder: (context) => [
@@ -1319,8 +1325,8 @@ class _BufferingIndicator extends StatelessWidget {
   Widget build(BuildContext context) {
     return GlassSurface(
       radius: 16,
-      blur: 18,
-      tint: const Color(0xAA0D1018),
+      blur: AppGlass.blurPanel,
+      tint: AppColors.overlayDark.withValues(alpha: 0xAA / 255),
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1359,14 +1365,17 @@ class PlaybackSeekFeedback extends StatelessWidget {
       liveRegion: true,
       label: '$label，当前位置 ${_time(position)}',
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: AppRadius.borderCapsule,
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+          filter: ImageFilter.blur(
+            sigmaX: AppGlass.blurVeil,
+            sigmaY: AppGlass.blurVeil,
+          ),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
             decoration: BoxDecoration(
               color: Colors.black.withValues(alpha: 0.42),
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: AppRadius.borderCapsule,
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
@@ -1439,7 +1448,7 @@ class PlaybackSeekFeedback extends StatelessWidget {
 
     if (AppMotion.isTest) return indicator;
     final beamed = PeekBorderBeam(
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: AppRadius.borderCapsule,
       beamColor: themeColor,
       secondaryColor: forward ? AppColors.spotlightLight : AppColors.cyanLight,
       duration: const Duration(seconds: 3),
@@ -1483,8 +1492,8 @@ class NextEpisodeCountdown extends StatelessWidget {
       child: Center(
         child: GlassSurface(
           radius: 24,
-          blur: 28,
-          tint: const Color(0xE80D1018),
+          blur: AppGlass.blurPanel,
+          tint: AppColors.overlayDark.withValues(alpha: 0xE8 / 255),
           elevated: true,
           padding: const EdgeInsets.all(22),
           child: ConstrainedBox(

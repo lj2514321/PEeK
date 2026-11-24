@@ -89,7 +89,7 @@ class _FloatingMiniPlayerState extends ConsumerState<FloatingMiniPlayer> {
               decoration: AppGlass.visionOSDecoration(
                 radius: AppRadius.miniPlayer,
                 elevated: true,
-                glowColor: const Color(0x354A90E2),
+                glowColor: AppColors.glowBlue.withValues(alpha: 0x35 / 255),
                 borderOpacity: 0.30,
               ),
               child: ClipRRect(
@@ -127,16 +127,19 @@ class _FloatingMiniPlayerState extends ConsumerState<FloatingMiniPlayer> {
                         child: ClipRRect(
                           borderRadius: AppRadius.borderMiniPlayer,
                           child: BackdropFilter(
-                            filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                            filter: ImageFilter.blur(
+                              sigmaX: AppGlass.blurMini,
+                              sigmaY: AppGlass.blurMini,
+                            ),
                             child: Container(
-                              decoration: const BoxDecoration(
+                              decoration: BoxDecoration(
                                 gradient: LinearGradient(
                                   begin: Alignment.topCenter,
                                   end: Alignment.bottomCenter,
                                   colors: [
-                                    Color(0xA6000000),
-                                    Color(0x55000000),
-                                    Color(0xB3000000),
+                                    Colors.black.withValues(alpha: 0xA6 / 255),
+                                    Colors.black.withValues(alpha: 0x55 / 255),
+                                    Colors.black.withValues(alpha: 0xB3 / 255),
                                   ],
                                 ),
                               ),

@@ -40,7 +40,7 @@ class EpisodePickerSection extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: detailCardDecoration(
-        glowColor: const Color(0x224A90E2),
+        glowColor: AppColors.glowBlue.withValues(alpha: 0x22 / 255),
         borderOpacity: 0.16,
       ),
       child: Column(

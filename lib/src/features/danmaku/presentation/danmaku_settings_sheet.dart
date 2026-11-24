@@ -113,7 +113,7 @@ class _DanmakuSettingsSheetState extends State<DanmakuSettingsSheet> {
     return GlassSheet(
       borderRadius: AppRadius.borderStage,
       radius: AppRadius.stage,
-      blur: 24.0,
+      blur: AppGlass.blurPanel,
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 460, maxHeight: 640),

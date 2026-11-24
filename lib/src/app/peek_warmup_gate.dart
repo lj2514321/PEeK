@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:embyplayer/src/app/app_providers.dart';
@@ -43,7 +44,7 @@ class PeekWarmupGate extends ConsumerStatefulWidget {
 }
 
 class _PeekWarmupGateState extends ConsumerState<PeekWarmupGate>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   StartupLoadStage _stage = StartupLoadStage.graphicsPipeline;
   String? _accountLabel;
   bool _childMounted = false;
@@ -51,6 +52,7 @@ class _PeekWarmupGateState extends ConsumerState<PeekWarmupGate>
   bool _dismantled = false;
 
   late final AnimationController _revealController;
+  late final AnimationController _breathController;
 
   @override
   void initState() {
@@ -60,17 +62,30 @@ class _PeekWarmupGateState extends ConsumerState<PeekWarmupGate>
       duration: const Duration(milliseconds: 720),
       value: 0.0,
     );
+    _breathController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2400),
+      value: 0.0,
+    );
     if (AppMotion.isTest && widget.bypassInTests) {
       _childMounted = true;
       _dismantled = true;
       _revealController.value = 1.0;
       return;
     }
+    // Idle breathing glow runs only outside tests and only when animations
+    // are allowed; it is stopped the moment the reveal choreography begins.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || AppMotion.isTest) return;
+      if (MediaQuery.disableAnimationsOf(context)) return;
+      _breathController.repeat();
+    });
     unawaited(_runStartupWarmup());
   }
 
   @override
   void dispose() {
+    _breathController.dispose();
     _revealController.dispose();
     super.dispose();
   }
@@ -227,7 +242,10 @@ class _PeekWarmupGateState extends ConsumerState<PeekWarmupGate>
       if (!mounted) return;
     }
 
-    setState(() => _revealing = true);
+    setState(() {
+      _breathController.stop();
+      _revealing = true;
+    });
 
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     try {
@@ -339,6 +357,7 @@ class _PeekWarmupGateState extends ConsumerState<PeekWarmupGate>
                   stage: _stage,
                   accountLabel: _accountLabel,
                   revealProgress: _revealController.value,
+                  breath: _breathController,
                 );
               },
             ),
@@ -354,11 +373,16 @@ class _VisionWarmupSplashView extends StatelessWidget {
     required this.stage,
     required this.accountLabel,
     required this.revealProgress,
+    required this.breath,
   });
 
   final StartupLoadStage stage;
   final String? accountLabel;
   final double revealProgress;
+
+  /// Idle breathing driver (0->1 repeating sine) for the emblem glow.
+  /// Frozen at its current phase once the reveal begins.
+  final Animation<double> breath;
 
   @override
   Widget build(BuildContext context) {
@@ -403,6 +427,7 @@ class _VisionWarmupSplashView extends StatelessWidget {
                     radius: 0.95 + (0.25 * veilT),
                     colors: [
                       AppColors.cyan.withValues(alpha: 0.16),
+                      // dart-define-allow-color: startup aperture deep violet bloom
                       const Color(0xFF581C87).withValues(alpha: 0.10),
                       Colors.transparent,
                     ],
@@ -457,51 +482,77 @@ class _VisionWarmupSplashView extends StatelessWidget {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          // Spatial Liquid Glass Emblem
-                          Container(
-                            width: 78,
-                            height: 78,
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                                colors: [
-                                  Colors.white.withValues(alpha: 0.16),
-                                  Colors.white.withValues(alpha: 0.05),
-                                ],
-                              ),
-                              borderRadius: BorderRadius.circular(22),
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.28),
-                                width: 1.2,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: AppColors.cyan.withValues(alpha: 0.28),
-                                  blurRadius: 38,
-                                  spreadRadius: 2,
-                                ),
-                                BoxShadow(
-                                  color: AppColors.spotlight.withValues(
-                                    alpha: 0.14,
+                          // Spatial Liquid Glass Emblem with idle breathing
+                          // glow and Spotlight Gold brand glyph.
+                          AnimatedBuilder(
+                            animation: breath,
+                            builder: (context, _) {
+                              final breathT =
+                                  0.5 -
+                                  0.5 * math.cos(2 * math.pi * breath.value);
+                              return Container(
+                                width: 78,
+                                height: 78,
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: [
+                                      Colors.white.withValues(alpha: 0.16),
+                                      Colors.white.withValues(alpha: 0.05),
+                                    ],
                                   ),
-                                  blurRadius: 26,
-                                  offset: const Offset(0, -4),
+                                  borderRadius: BorderRadius.circular(22),
+                                  border: Border.all(
+                                    color: AppColors.spotlightLight.withValues(
+                                      alpha: 0.34 + 0.24 * breathT,
+                                    ),
+                                    width: 1.2,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: AppColors.cyan.withValues(
+                                        alpha: 0.28 * (0.55 + 0.45 * breathT),
+                                      ),
+                                      blurRadius: 38,
+                                      spreadRadius: 2,
+                                    ),
+                                    BoxShadow(
+                                      color: AppColors.spotlight.withValues(
+                                        alpha: 0.14 + 0.12 * breathT,
+                                      ),
+                                      blurRadius: 26,
+                                      offset: const Offset(0, -4),
+                                    ),
+                                    BoxShadow(
+                                      color: Colors.black.withValues(
+                                        alpha: 0.55,
+                                      ),
+                                      blurRadius: 30,
+                                      offset: const Offset(0, 14),
+                                    ),
+                                  ],
                                 ),
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.55),
-                                  blurRadius: 30,
-                                  offset: const Offset(0, 14),
+                                child: Center(
+                                  child: ShaderMask(
+                                    shaderCallback: (bounds) =>
+                                        const LinearGradient(
+                                          begin: Alignment.topCenter,
+                                          end: Alignment.bottomCenter,
+                                          colors: [
+                                            AppColors.spotlightLight,
+                                            AppColors.spotlight,
+                                          ],
+                                        ).createShader(bounds),
+                                    child: const Icon(
+                                      Icons.play_arrow_rounded,
+                                      size: 42,
+                                      color: Colors.white,
+                                    ),
+                                  ),
                                 ),
-                              ],
-                            ),
-                            child: const Center(
-                              child: Icon(
-                                Icons.play_arrow_rounded,
-                                size: 42,
-                                color: Colors.white,
-                              ),
-                            ),
+                              );
+                            },
                           ),
                           const SizedBox(height: 22),
 
@@ -603,21 +654,34 @@ class _VisionWarmupSplashView extends StatelessWidget {
                               return Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  SizedBox(
-                                    width: 220,
-                                    height: 4,
-                                    child: ClipRRect(
+                                  DecoratedBox(
+                                    decoration: BoxDecoration(
                                       borderRadius: BorderRadius.circular(2),
-                                      child: LinearProgressIndicator(
-                                        key: const ValueKey(
-                                          'startup-progress-bar',
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: AppColors.spotlight
+                                              .withValues(alpha: 0.30),
+                                          blurRadius: 10,
+                                          spreadRadius: -1,
                                         ),
-                                        value: animatedValue,
-                                        backgroundColor: Colors.white10,
-                                        valueColor:
-                                            const AlwaysStoppedAnimation<Color>(
-                                              AppColors.cyan,
-                                            ),
+                                      ],
+                                    ),
+                                    child: SizedBox(
+                                      width: 220,
+                                      height: 4,
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(2),
+                                        child: LinearProgressIndicator(
+                                          key: const ValueKey(
+                                            'startup-progress-bar',
+                                          ),
+                                          value: animatedValue,
+                                          backgroundColor: Colors.white10,
+                                          valueColor:
+                                              const AlwaysStoppedAnimation<
+                                                Color
+                                              >(AppColors.spotlightLight),
+                                        ),
                                       ),
                                     ),
                                   ),

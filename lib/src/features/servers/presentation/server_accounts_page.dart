@@ -576,7 +576,7 @@ class _ActiveSourceStage extends StatelessWidget {
     return AppGlass.surface(
       radius: AppRadius.stage,
       elevated: true,
-      blur: 24,
+      blur: AppGlass.blurPanel,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 180),
         child: Stack(
@@ -871,7 +871,7 @@ class _ConnectionBadge extends StatelessWidget {
     final color = active
         ? AppColors.success
         : signedIn
-        ? AppColors.indigo
+        ? AppColors.sky
         : AppColors.textTertiary;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),

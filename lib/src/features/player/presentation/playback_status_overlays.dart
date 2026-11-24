@@ -46,7 +46,7 @@ class PlaybackErrorCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return GlassSurface(
       radius: 20,
-      blur: 26,
+      blur: AppGlass.blurPanel,
       tint: AppColors.glassStrong,
       elevated: true,
       padding: const EdgeInsets.all(28),
@@ -90,14 +90,17 @@ class SpeedPlaybackIndicator extends StatelessWidget {
     final themeColor = forward ? AppColors.spotlight : AppColors.cyan;
 
     final indicator = ClipRRect(
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: AppRadius.borderCapsule,
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        filter: ImageFilter.blur(
+          sigmaX: AppGlass.blurVeil,
+          sigmaY: AppGlass.blurVeil,
+        ),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
           decoration: BoxDecoration(
             color: Colors.black.withValues(alpha: 0.42),
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: AppRadius.borderCapsule,
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
@@ -152,7 +155,7 @@ class SpeedPlaybackIndicator extends StatelessWidget {
 
     if (AppMotion.isTest) return indicator;
     final beamed = PeekBorderBeam(
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: AppRadius.borderCapsule,
       beamColor: themeColor,
       secondaryColor: forward ? AppColors.spotlightLight : AppColors.cyanLight,
       duration: const Duration(seconds: 3),

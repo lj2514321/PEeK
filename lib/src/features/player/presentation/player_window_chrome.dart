@@ -269,7 +269,7 @@ class _WindowButton extends StatelessWidget {
           hoverColor: isClose
               ? Colors.red.withValues(alpha: 0.8)
               : Colors.white.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: AppRadius.borderMicro,
           child: SizedBox(
             width: 36,
             height: 32,

@@ -26,7 +26,7 @@ Core Domain Layer (src/core/domain/)
 Core Infrastructure Layer (src/core/)
   ├── network (Dio 网络客户端、SessionExpiryCoordinator)
   ├── storage (SecureTokenStore、MediaCacheStore、SearchHistoryStore)
-  └── presentation (PeekSmoothScroll 全局平滑滚动引擎、PeekMotion 四合一空间流体动效体系、PeekMediaImage)
+  └── presentation (AppColors/AppRadius/AppMotion 主题与令牌、AppGlass 四档语义模糊与 Spatial Glass 原语、PeekSmoothScroll 全局平滑滚动、PeekMotion 四合一空间流体动效、PeekMediaImage；由 tool/lint_design_tokens.dart 在 CI 强制门禁防漂移)
 ```
 
 UI 只依赖统一领域模型，不直接读取 Jellyfin 或 Emby 的 JSON DTO。两个服务端适配器可以复用公共 HTTP 工具，但必须分别处理接口差异和版本兼容。

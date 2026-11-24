@@ -62,7 +62,7 @@ class _AudioEnhancementSheetState extends State<AudioEnhancementSheet>
     return GlassSheet(
       borderRadius: AppRadius.borderStage,
       radius: AppRadius.stage,
-      blur: 24.0,
+      blur: AppGlass.blurPanel,
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 640, maxHeight: 640),
@@ -280,6 +280,7 @@ class _AudioEnhancementSheetState extends State<AudioEnhancementSheet>
     final isSelected = _shaderPreset == preset;
     Color loadColor = AppColors.cyan;
     if (preset.gpuLoad.contains('高负载')) {
+      // dart-define-allow-color: GPU high-load shader preset indicator
       loadColor = const Color(0xFFFF9800);
     } else if (preset.gpuLoad.contains('中')) {
       loadColor = AppColors.spotlight;

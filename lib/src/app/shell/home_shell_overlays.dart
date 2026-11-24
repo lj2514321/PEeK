@@ -157,7 +157,7 @@ class MoreDestinationsSheet extends StatelessWidget {
       child: GlassSheet(
         borderRadius: AppRadius.borderStage,
         radius: AppRadius.stage,
-        blur: 28,
+        blur: AppGlass.blurPanel,
         padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -372,7 +372,7 @@ class KeyboardShortcutsDialog extends StatelessWidget {
           child: GlassSheet(
             borderRadius: AppRadius.borderStage,
             radius: AppRadius.stage,
-            blur: 28,
+            blur: AppGlass.blurPanel,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(26, 22, 26, 24),
               child: Column(
@@ -467,7 +467,7 @@ class KeyboardShortcutsDialog extends StatelessWidget {
                                               Icon(
                                                 section.icon,
                                                 size: 16,
-                                                color: const Color(0xFF60A5FA),
+                                                color: AppColors.accentBlue,
                                               ),
                                               const SizedBox(width: 8),
                                               Text(
@@ -548,15 +548,15 @@ class OfflineStatusBanner extends StatelessWidget {
       margin: const EdgeInsets.fromLTRB(20, 0, 20, 10),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFFF59E0B).withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(12),
+        color: AppColors.warningAmber.withValues(alpha: 0.14),
+        borderRadius: AppRadius.borderInput,
         border: Border.all(
-          color: const Color(0xFFF59E0B).withValues(alpha: 0.38),
+          color: AppColors.warningAmber.withValues(alpha: 0.38),
           width: 1.0,
         ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFFF59E0B).withValues(alpha: 0.12),
+            color: AppColors.warningAmber.withValues(alpha: 0.12),
             blurRadius: 16,
             offset: const Offset(0, 4),
           ),
@@ -567,13 +567,13 @@ class OfflineStatusBanner extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(6),
             decoration: BoxDecoration(
-              color: const Color(0xFFF59E0B).withValues(alpha: 0.22),
+              color: AppColors.warningAmber.withValues(alpha: 0.22),
               shape: BoxShape.circle,
             ),
             child: const Icon(
               Icons.wifi_off_rounded,
               size: 15,
-              color: Color(0xFFFBBF24),
+              color: AppColors.warningAmberLight,
             ),
           ),
           const SizedBox(width: 12),
@@ -596,14 +596,14 @@ class OfflineStatusBanner extends StatelessWidget {
               height: 16,
               child: CircularProgressIndicator(
                 strokeWidth: 2,
-                color: Color(0xFFFBBF24),
+                color: AppColors.warningAmberLight,
               ),
             )
           else
             TextButton.icon(
               key: const ValueKey('server-offline-retry-btn'),
               style: TextButton.styleFrom(
-                foregroundColor: const Color(0xFFFBBF24),
+                foregroundColor: AppColors.warningAmberLight,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,
                   vertical: 6,
@@ -619,7 +619,7 @@ class OfflineStatusBanner extends StatelessWidget {
           Material(
             color: Colors.transparent,
             child: InkWell(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: AppRadius.borderInput,
               onTap: onDismiss,
               child: const Padding(
                 padding: EdgeInsets.all(4),

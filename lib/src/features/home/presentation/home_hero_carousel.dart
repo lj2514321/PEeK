@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:embyplayer/src/core/domain/media_item.dart';
 import 'package:embyplayer/src/core/domain/server.dart';
+import 'package:embyplayer/src/core/presentation/app_glass.dart';
 import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/core/presentation/peek_media_image.dart';
 import 'package:embyplayer/src/core/presentation/peek_motion.dart';
@@ -27,10 +28,13 @@ class VisionSpatialAmbientBackdrop extends StatelessWidget {
 
   static const _ambientThemes = [
     // 0: 暖金沙漠环境光 (Warm Dune Amber)
+    // dart-define-allow-color: hero ambient backdrop theme palette
     [Color(0xFF5C3A16), Color(0xFF2E1C10), Color(0xFF0E131F)],
     // 1: 赛博霓虹紫环境光 (Cyberpunk Violet/Magenta)
+    // dart-define-allow-color: hero ambient backdrop theme palette
     [Color(0xFF4A1D66), Color(0xFF1A2552), Color(0xFF090D1A)],
     // 2: 深空星云蓝环境光 (Interstellar Deep Nebula Blue)
+    // dart-define-allow-color: hero ambient backdrop theme palette
     [Color(0xFF124268), Color(0xFF1A2C4E), Color(0xFF080C16)],
   ];
 
@@ -70,6 +74,7 @@ class VisionSpatialAmbientBackdrop extends StatelessWidget {
                   scale: 1.14,
                   child: ImageFiltered(
                     imageFilter: ImageFilter.blur(
+                      // dart-define-allow-blur: full-bleed hero ambient artwork wash
                       sigmaX: 42,
                       sigmaY: 42,
                       tileMode: TileMode.mirror,
@@ -550,7 +555,7 @@ class _HomeHeroCarouselState extends State<HomeHeroCarousel> {
                 child: VisionLiquidGlassPanel(
                   radius: AppRadius.value,
                   hasBackdropBlur: false,
-                  blur: 32,
+                  blur: AppGlass.blurImmersive,
                   topAlpha: 0.16,
                   bottomAlpha: 0.05,
                   borderAlpha: 0.28,
@@ -1256,6 +1261,7 @@ class _HomeHero extends ConsumerWidget {
                         key: const ValueKey('home-hero-play'),
                         style: FilledButton.styleFrom(
                           backgroundColor: Colors.white,
+                          // dart-define-allow-color: high-contrast dark ink on white hero CTA
                           foregroundColor: const Color(0xFF0A0C12),
                           shape: AppRadius.shape,
                           padding: EdgeInsets.symmetric(

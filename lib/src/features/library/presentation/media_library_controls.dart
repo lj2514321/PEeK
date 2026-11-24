@@ -381,7 +381,7 @@ class LibraryBulkActionBar extends StatelessWidget {
         decoration: AppGlass.visionOSDecoration(
           radius: AppRadius.capsule,
           elevated: true,
-          glowColor: const Color(0x404A90E2),
+          glowColor: AppColors.glowBlue.withValues(alpha: 0x40 / 255),
           borderOpacity: 0.35,
         ),
         child: Wrap(

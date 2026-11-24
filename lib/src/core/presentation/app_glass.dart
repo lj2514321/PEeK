@@ -71,13 +71,18 @@ abstract final class AppGlass {
   static const radiusMedium = AppRadius.stage;
   static const radiusLarge = AppRadius.capsule;
 
+  static const double blurVeil = 10;
+  static const double blurMini = 12;
+  static const double blurPanel = 24;
+  static const double blurImmersive = 38;
+
   /// Convenience factory for a GlassSurface widget
   static Widget surface({
     Key? key,
     required Widget child,
     EdgeInsetsGeometry? padding,
     double radius = AppGlass.radiusMedium,
-    double blur = 24.0,
+    double blur = AppGlass.blurPanel,
     Color? tint,
     bool elevated = false,
     bool selected = false,
@@ -248,7 +253,10 @@ class VisionGlassCapsuleIsland extends StatelessWidget {
           children: [
             Positioned.fill(
               child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 32, sigmaY: 32),
+                filter: ImageFilter.blur(
+                  sigmaX: AppGlass.blurImmersive,
+                  sigmaY: AppGlass.blurImmersive,
+                ),
                 child: const SizedBox.expand(),
               ),
             ),
@@ -328,7 +336,7 @@ class GlassSurface extends StatelessWidget {
     required this.child,
     this.padding,
     this.radius = AppGlass.radiusMedium,
-    this.blur = 28,
+    this.blur = AppGlass.blurPanel,
     this.tint,
     this.elevated = false,
     this.selected = false,
@@ -384,7 +392,7 @@ class GlassSheet extends StatelessWidget {
     this.padding,
     this.radius = AppRadius.stage,
     this.borderRadius,
-    this.blur = 24.0,
+    this.blur = AppGlass.blurPanel,
     this.tint,
   });
 
@@ -425,7 +433,11 @@ class GlassSheet extends StatelessWidget {
             Positioned.fill(
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: tint ?? const Color(0xC7121A2E),
+                  color:
+                      tint ??
+                      AppColors.searchPanelSurface.withValues(
+                        alpha: 0xC7 / 255,
+                      ),
                   borderRadius: isTopOnly ? null : effectiveRadius,
                   border: isTopOnly
                       ? null

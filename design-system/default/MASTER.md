@@ -12,23 +12,29 @@
 
 ## 色彩 Token
 
-| Token | Hex | 用途 |
+| Token | Hex / ARGB | 语义与用途 |
 |---|---:|---|
-| Canvas | `#08090D` | 应用底色，避免纯黑拖影 |
-| Surface Low | `#0E1118` | 侧栏、低层容器 |
-| Surface | `#151925` | 卡片、对话框 |
-| Surface High | `#1D2230` | 悬停、选中与浮层 |
-| Outline | `#2B3140` | 分隔线与边框 |
-| Text Primary | `#F4F2ED` | 标题和主要信息 |
-| Text Secondary | `#AEB4C0` | 正文和辅助信息 |
-| Text Tertiary | `#9299A7` | 标签和禁用前提示 |
-| Spotlight Gold | `#E2BD72` / `#FFD27D` | 唯一主操作、播放状态 |
-| On Gold | `#19140B` | 金色表面上的文本和图标 |
-| Projector Indigo | `#767BEA` | 焦点环、链接、次级强调与冷光氛围弥散 |
-| Success | `#58C99A` | 已连接、已完成，同时配图标/文字 |
-| Error | `#FF8585` | 错误，同时配图标/说明 |
+| Canvas | `#0A0F1D` | 深海暗蓝底色（`AppColors.canvas`），避免纯黑拖影 |
+| Surface Low | `#1FFFFFFF` | 玻璃拟态半透明白（12% 白），用于侧栏低层与轻容器 |
+| Surface | `#29FFFFFF` | 玻璃拟态半透明白（16% 白），用于标准面板与对话框 |
+| Surface High | `#38FFFFFF` | 玻璃拟态半透明白（22% 白），用于悬停、选中与强调浮层 |
+| Outline | `#47FFFFFF` | 玻璃拟态高光描边（28% 白），用于卡片边框与分隔 |
+| Text Primary | `#FFFFFF` | 标题与主要信息（`AppColors.textPrimary`） |
+| Text Secondary | `#D9FFFFFF` | 正文与辅助信息（85% 白，`AppColors.textSecondary`） |
+| Text Tertiary | `#A6FFFFFF` | 标签与次要提示（65% 白，`AppColors.textTertiary`） |
+| Spotlight Gold | `#E2BD72` / `#FFD27D` | 唯一主操作、当前播放高亮（`AppColors.spotlight` / `spotlightLight`） |
+| On Gold | `#19140B` | 金色表面上的文本与图标（`AppColors.onSpotlight`） |
+| Sky Accent | `#7DD3FC` | 诊断/设置激活态、冷光点缀与次级状态（`AppColors.sky`） |
+| Accent Blue | `#60A5FA` | 品牌微光梯度与快捷引导图标点缀（`AppColors.accentBlue`） |
+| Glow Blue | `#4A90E2` | 海报背光溢出与浮空岛氛围光（`AppColors.glowBlue`，按需配透明度） |
+| Rating Gold | `#FFB800` | 评分星标高亮（`AppColors.ratingGold`，区别于操作主色聚光金） |
+| Warning Amber | `#F59E0B` / `#FBBF24` | 离线缓存/下载与存储警示（`AppColors.warningAmber` / `warningAmberLight`） |
+| Success | `#34D399` | 已连接、已观看、已完成（`AppColors.success`），同时配图标/文字 |
+| Error | `#FB7185` | 错误与不可用状态（`AppColors.error`），同时配图标/说明 |
 
-禁止在组件内增加临时十六进制颜色；先补充语义 Token。主操作每屏最多一个金色 CTA。
+> 色彩数值以 `lib/src/core/presentation/app_theme.dart` 的 `AppColors` 为运行时实现，本表为其文档镜像；两者不一致时以代码为准并修正本表。
+
+禁止在组件内增加临时十六进制颜色；先补充语义 Token。主操作每屏最多一个金色 CTA。本规则由 `tool/lint_design_tokens.dart` 在 CI 强制执行。
 
 ## 字体
 
@@ -51,7 +57,8 @@
 - Windows 原生窗口在首帧显示前进入 frameless，不保留隐藏标题栏的缩放框、白边或整宽自绘窗框；最小化/最大化/关闭按钮悬浮整合进页面栏，播放器沉浸时全部退出画面
 - Windows 11 窗口态使用系统标准圆角；最大化、贴靠和全屏由系统保持直角，不在 Flutter 内容层伪造四角
 - 可点击区域最小 48×48px，交互项间距至少 8px
-- 圆角：按钮 10px、输入框 12px、卡片 16px、主舞台 24px、操作胶囊与浮空控制岛 28px/Stadium
+- 圆角：按钮 10px（`borderButton`）、输入框 12px（`borderInput`）、菜单 14px（`borderMenu`）、卡片 16px（`borderCard`）、迷你播放器 18px（`borderMiniPlayer`）、主舞台与对话框 24px（`borderStage`）、操作胶囊与浮空控制岛 28px（`borderCapsule`）/ Stadium。
+  - 合法例外清单（微件级与特定结构圆角，不属于 7 级层级，由 `tool/lint_design_tokens.dart` 白名单放行）：`2` / `3` / `4`px（进度条、轨道刻度指示条微件）、`5.5`px（键帽微件 `PeekKeycapBadge`）、`22`px（侧栏液态激活板与启动预热对应板）、`99`px（全圆药丸等价 `StadiumBorder`）。
 
 ## 层级与效果
 
@@ -59,7 +66,11 @@
 - 全局动态环境光（`AmbientBackdrop` + `SpatialAmbientController`）：由顶层 `HomeShell` 统一承载多色域电影氛围光（暖金、赛博紫、深空蓝），随首页轮播或悬停海报平滑流转；子级一级页面（如媒体库、收藏、演员页）必须保持透明画布（`Colors.transparent`），严禁嵌套重复的 `AmbientBackdrop` 或不透明浅色 `SliverAppBar` 顶栏遮挡环境光。
 - 普通卡片：1px Outline，海报卡片支持背光溢出（`PosterAmbientGlow`）与 3D 视差倾斜高光（`Peek3DCard`）。
 - 浮空胶囊与控制岛：采用 `AppGlass.visionOSDecoration`，迎光面采用 1.2px 半透白色渐变反光高光（Specular Rim Light），底部具有深邃接触阴影（blur 42）与蓝紫微光弥散层。
-- 模糊：控制面板、悬浮小窗与侧栏采用平滑毛玻璃 `ImageFilter.blur(sigmaX: 20-28, sigmaY: 20-28)`，透出底层视频动态光影与环境色。
+- 模糊（`AppGlass` 四档语义令牌，禁止在组件内直接书写 `sigma` 数值，由 `tool/lint_design_tokens.dart` 强制约束）：
+  - `blurVeil`（`10`）：轻纱档，用于播放状态浮层、快进/快退按压反馈
+  - `blurMini`（`12`）：迷你播放器悬停遮罩（`player.md` 既定）
+  - `blurPanel`（`24`）：标准档，用于控制岛、弹窗、设置/音轨/弹幕抽屉与子页顶栏
+  - `blurImmersive`（`38`）：沉浸档，用于侧栏导航、顶栏、窗口胶囊按钮、浮空统计岛与全局搜索下拉面板
 - 按钮形态：核心交互操作采用优雅的药丸胶囊（`StadiumBorder`），主操作按钮聚光金搭配微光环境漫反射。
 - 渐变用于影片背景、主舞台与玻璃边框折射，不堆叠无序渐变。
 

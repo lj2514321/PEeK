@@ -30,8 +30,8 @@ class PlaybackDiagnosticsPanel extends StatelessWidget {
       child: GlassSurface(
         key: const ValueKey('playback-diagnostics-panel'),
         radius: 20,
-        blur: 28,
-        tint: const Color(0xED111520),
+        blur: AppGlass.blurPanel,
+        tint: AppColors.diagnosticsSurface.withValues(alpha: 0xED / 255),
         elevated: true,
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -191,12 +191,12 @@ class _DiagnosticsHeader extends StatelessWidget {
             width: 42,
             height: 42,
             decoration: BoxDecoration(
-              color: AppColors.indigo.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(13),
+              color: AppColors.sky.withValues(alpha: 0.14),
+              borderRadius: AppRadius.borderMenu,
             ),
             child: const Icon(
               Icons.monitor_heart_outlined,
-              color: AppColors.indigo,
+              color: AppColors.sky,
             ),
           ),
           const SizedBox(width: 12),
@@ -207,7 +207,7 @@ class _DiagnosticsHeader extends StatelessWidget {
                 Text(
                   'PLAYBACK DIAGNOSTICS',
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: AppColors.indigo,
+                    color: AppColors.sky,
                     letterSpacing: 0.7,
                   ),
                 ),
@@ -341,7 +341,7 @@ class _DiagnosticCell extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: AppColors.surfaceLow,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppRadius.borderInput,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -381,7 +381,7 @@ class _TranscodingReasons extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: AppColors.spotlight.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppRadius.borderInput,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

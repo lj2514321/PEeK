@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:embyplayer/src/core/presentation/app_chrome.dart';
+import 'package:embyplayer/src/core/presentation/app_glass.dart';
 import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -142,7 +143,10 @@ class PeekSubpageTopBar extends StatelessWidget {
                   : ClipRRect(
                       borderRadius: AppRadius.borderRadius,
                       child: BackdropFilter(
-                        filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+                        filter: ImageFilter.blur(
+                          sigmaX: AppGlass.blurPanel,
+                          sigmaY: AppGlass.blurPanel,
+                        ),
                         child: barContent,
                       ),
                     ),

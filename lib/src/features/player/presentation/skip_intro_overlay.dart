@@ -25,13 +25,16 @@ class SkipIntroOverlay extends StatelessWidget {
         decoration: AppGlass.visionOSDecoration(
           radius: 99,
           elevated: true,
-          glowColor: const Color(0x404A90E2),
+          glowColor: AppColors.glowBlue.withValues(alpha: 0x40 / 255),
           borderOpacity: 0.35,
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(99),
           child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+            filter: ImageFilter.blur(
+              sigmaX: AppGlass.blurPanel,
+              sigmaY: AppGlass.blurPanel,
+            ),
             child: InkWell(
               onTap: onSkip,
               borderRadius: BorderRadius.circular(99),

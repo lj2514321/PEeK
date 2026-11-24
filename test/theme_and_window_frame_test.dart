@@ -8,10 +8,22 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   group('M1: Design Token & Theme Standardization', () {
     test('AppColors spotlight gold matches MASTER.md specification', () {
+      expect(AppColors.canvas, const Color(0xFF0A0F1D));
+      expect(AppColors.surfaceLow, const Color(0x1FFFFFFF));
+      expect(AppColors.surface, const Color(0x29FFFFFF));
+      expect(AppColors.surfaceHigh, const Color(0x38FFFFFF));
+      expect(AppColors.outline, const Color(0x47FFFFFF));
       expect(AppColors.spotlight, const Color(0xFFE2BD72));
       expect(AppColors.spotlightLight, const Color(0xFFFFD27D));
       expect(AppColors.onSpotlight, const Color(0xFF19140B));
       expect(AppColors.highlightWhite, const Color(0xFFFFFFFF));
+      expect(AppColors.sky, const Color(0xFF7DD3FC));
+      expect(AppColors.warningAmber, const Color(0xFFF59E0B));
+      expect(AppColors.warningAmberLight, const Color(0xFFFBBF24));
+      expect(AppColors.ratingGold, const Color(0xFFFFB800));
+      expect(AppColors.glowBlue, const Color(0xFF4A90E2));
+      expect(AppColors.success, const Color(0xFF34D399));
+      expect(AppColors.error, const Color(0xFFFB7185));
     });
 
     test('AppRadius provides complete 7-tier radius tokens hierarchy', () {
@@ -80,11 +92,19 @@ void main() {
       );
     });
 
-    test('AppGlass radius tokens map to 7-tier hierarchy', () {
-      expect(AppGlass.radiusSmall, AppRadius.card); // 16.0
-      expect(AppGlass.radiusMedium, AppRadius.stage); // 24.0
-      expect(AppGlass.radiusLarge, AppRadius.capsule); // 28.0
-    });
+    test(
+      'AppGlass radius and blur tier tokens map to design specification',
+      () {
+        expect(AppGlass.radiusSmall, AppRadius.card); // 16.0
+        expect(AppGlass.radiusMedium, AppRadius.stage); // 24.0
+        expect(AppGlass.radiusLarge, AppRadius.capsule); // 28.0
+
+        expect(AppGlass.blurVeil, 10.0);
+        expect(AppGlass.blurMini, 12.0);
+        expect(AppGlass.blurPanel, 24.0);
+        expect(AppGlass.blurImmersive, 38.0);
+      },
+    );
   });
 
   group('M2: WindowsWindowFrame Window Boundary Governance', () {

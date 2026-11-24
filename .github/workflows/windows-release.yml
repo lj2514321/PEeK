@@ -56,6 +56,9 @@ jobs:
       - name: Analyze
         run: flutter analyze
 
+      - name: Lint design tokens
+        run: dart run tool/lint_design_tokens.dart
+
       - name: Test
         run: flutter test
 

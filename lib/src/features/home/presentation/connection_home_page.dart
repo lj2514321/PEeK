@@ -348,7 +348,7 @@ class _PlaybackRouteVisual extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 14),
             decoration: BoxDecoration(
               color: AppColors.surfaceLow,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: AppRadius.borderInput,
             ),
             child: Row(
               children: [
@@ -395,7 +395,7 @@ class _ProgressCounter extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
       decoration: BoxDecoration(
         color: AppColors.surfaceHigh,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: AppRadius.borderCard,
       ),
       child: Text(
         value,
@@ -510,10 +510,7 @@ class _StageBackdropPainter extends CustomPainter {
     final indigoGlow = Paint()
       ..shader =
           RadialGradient(
-            colors: [
-              AppColors.indigo.withValues(alpha: 0.17),
-              Colors.transparent,
-            ],
+            colors: [AppColors.sky.withValues(alpha: 0.17), Colors.transparent],
           ).createShader(
             Rect.fromCircle(
               center: Offset(size.width * 0.86, size.height * 0.18),
@@ -630,7 +627,7 @@ class _StatusCard extends StatelessWidget {
                 color: data.active
                     ? AppColors.spotlight.withValues(alpha: 0.1)
                     : AppColors.surfaceHigh,
-                borderRadius: BorderRadius.circular(13),
+                borderRadius: AppRadius.borderMenu,
               ),
               child: Icon(
                 data.icon,

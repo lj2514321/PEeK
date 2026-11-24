@@ -1,4 +1,5 @@
 import 'package:embyplayer/src/core/domain/media_item.dart';
+import 'package:embyplayer/src/core/presentation/app_glass.dart';
 import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/core/presentation/peek_context_menu.dart';
 import 'package:embyplayer/src/core/presentation/peek_horizontal_rail.dart';
@@ -47,7 +48,7 @@ class HomeMediaTrack extends StatelessWidget {
     return VisionLiquidGlassPanel(
       radius: AppRadius.value,
       hasBackdropBlur: false,
-      blur: 30,
+      blur: AppGlass.blurPanel,
       topAlpha: 0.13,
       bottomAlpha: 0.05,
       borderAlpha: 0.28,

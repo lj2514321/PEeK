@@ -177,7 +177,7 @@ class DedupeMetricBar extends StatelessWidget {
           title: '已扫描条目',
           value: '$scannedItemCount 项',
           icon: Icons.movie_filter_rounded,
-          color: AppColors.indigo,
+          color: AppColors.sky,
         );
         final card2 = _DedupeMetricCard(
           title: '发现重复组',

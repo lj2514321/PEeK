@@ -158,12 +158,12 @@ class PlaybackSettingsSection extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
             decoration: BoxDecoration(
               color: settings.enableMiniPlayer
-                  ? AppColors.indigo.withValues(alpha: 0.11)
+                  ? AppColors.sky.withValues(alpha: 0.11)
                   : AppColors.surfaceLow,
               borderRadius: AppRadius.borderMenu,
               border: Border.all(
                 color: settings.enableMiniPlayer
-                    ? AppColors.indigo.withValues(alpha: 0.5)
+                    ? AppColors.sky.withValues(alpha: 0.5)
                     : Colors.white.withValues(alpha: 0.08),
                 width: 1,
               ),
@@ -173,7 +173,7 @@ class PlaybackSettingsSection extends StatelessWidget {
                 Icon(
                   Icons.picture_in_picture_alt_rounded,
                   color: settings.enableMiniPlayer
-                      ? AppColors.indigo
+                      ? AppColors.sky
                       : AppColors.textTertiary,
                   size: 24,
                 ),
@@ -204,7 +204,7 @@ class PlaybackSettingsSection extends StatelessWidget {
                 Switch.adaptive(
                   key: const ValueKey('setting-enable-mini-player'),
                   value: settings.enableMiniPlayer,
-                  activeTrackColor: AppColors.indigo,
+                  activeTrackColor: AppColors.sky,
                   onChanged:
                       (!loading && !saving && onEnableMiniPlayerChanged != null)
                       ? onEnableMiniPlayerChanged

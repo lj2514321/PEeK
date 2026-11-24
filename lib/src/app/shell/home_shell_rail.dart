@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:embyplayer/src/core/presentation/app_glass.dart';
 import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/core/presentation/peek_motion.dart';
 import 'package:embyplayer/src/core/presentation/peek_smooth_scroll.dart';
@@ -79,7 +80,10 @@ class HomeShellRail extends StatelessWidget {
                   bottom: 0,
                   width: 224,
                   child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 38, sigmaY: 38),
+                    filter: ImageFilter.blur(
+                      sigmaX: AppGlass.blurImmersive,
+                      sigmaY: AppGlass.blurImmersive,
+                    ),
                     child: const SizedBox.expand(),
                   ),
                 ),
@@ -614,7 +618,7 @@ class _BrandMark extends StatelessWidget {
           gradient: const RadialGradient(
             center: Alignment(-0.3, -0.3),
             radius: 0.9,
-            colors: [Colors.white, Color(0xFFBAE6FD), Color(0xFF60A5FA)],
+            colors: [Colors.white, AppColors.cyanLight, AppColors.accentBlue],
           ),
           border: Border.all(
             color: Colors.white.withValues(alpha: 0.85),
@@ -629,7 +633,7 @@ class _BrandMark extends StatelessWidget {
         ),
         child: const Icon(
           Icons.play_arrow_rounded,
-          color: Color(0xFF0A0F1D),
+          color: AppColors.canvas,
           size: 26,
         ),
       ),

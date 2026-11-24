@@ -194,7 +194,7 @@ class _IdentifyDialogState extends ConsumerState<IdentifyDialog> {
       maxWidth: 720,
       maxHeight: 760,
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-      glowColor: const Color(0x334A90E2),
+      glowColor: AppColors.glowBlue.withValues(alpha: 0x33 / 255),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

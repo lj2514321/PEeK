@@ -1,17 +1,19 @@
 # Project: EmbyPlayer (PEeK) UI Style Consistency Audit & Unification Plan
 
+> 历史审计快照，色值与 Token 现行规范以 `design-system/default/MASTER.md` 及 `lib/src/core/presentation/app_theme.dart` 为准。
+
 ## Architecture & Design System Baseline
 - **Design Philosophy**: Stagecraft Cinema (舞台式暗场影院) + Liquid VisionOS (流体空间玻璃拟态), defined authoritatively in `design-system/default/MASTER.md` and supported by canonical presentation components in `lib/src/core/presentation/`.
-- **Canvas & Surface Palette**:
-  - Canvas: `#08090D`
-  - Surface Low: `#0E1118`
-  - Surface: `#151925`
-  - Surface High: `#1D2230`
-  - Outline: `#2B3140`
-  - Surface Frosted Glass: `BackdropFilter(sigmaX: 20-28, sigmaY: 20-28)`
+- **Canvas & Surface Palette (Synced to Runtime Tokens)**:
+  - Canvas: `#0A0F1D`
+  - Surface Low: `#1FFFFFFF` (玻璃拟态半透明白，12% white)
+  - Surface: `#29FFFFFF` (玻璃拟态半透明白，16% white)
+  - Surface High: `#38FFFFFF` (玻璃拟态半透明白，22% white)
+  - Outline: `#47FFFFFF` (玻璃拟态高光描边，28% white)
+  - Surface Frosted Glass: `AppGlass` 四档语义模糊（`blurVeil: 10`, `blurMini: 12`, `blurPanel: 24`, `blurImmersive: 38`）
 - **Brand & Accent Colors**:
   - Spotlight Gold: `#E2BD72` / `#FFD27D` (primary CTA, active playback rail, key focus indicators)
-  - Projector Indigo: `#767BEA` / `#7DD3FC` (secondary indicators, active badge state)
+  - Sky Accent: `#7DD3FC` (secondary indicators, settings & diagnostics badge state)
   - Defect Found: `lib/src/app/theme.dart` assigns `spotlight = Color(0xFFFFFFFF)` (pure white), causing gold accent to be missing system-wide!
 - **Strict Radius Hierarchy**:
   - Buttons: `10.0`
@@ -80,3 +82,13 @@
    - Media Library & Favorites: eliminate redundant outer glass container.
    - Player OSD: upgrade blur to 24px; style play/pause button in Spotlight Gold.
    - Server Accounts & Settings: add 4px Spotlight Gold active rail; unify selection styling.
+
+---
+
+## 第二轮审计修复记录（2026-11 规范 ↔ 代码一致性收敛与 CI 门禁）
+
+| 审计维度 | 发现问题 | 修复措施 | 自动化门禁 | 状态 |
+|---|---|---|---|---|
+| 色彩 Token 单一事实源 | `MASTER.md` 仍记录旧款不透明 `#08090D`/`#0E1118` 色板及 `#58C99A`/`#FF8585`；`AppColors.indigo` 名为靛蓝实为天蓝 `#7DD3FC` | 以运行时代码为准同步更新 `MASTER.md` 与 `PROJECT.md` 色彩表并声明代码单一事实源；将 `AppColors.indigo` 重命名为 `AppColors.sky` 并全局更新引用；补充 `warningAmber`、`warningAmberLight`、`ratingGold`、`glowBlue`、`accentBlue` 等语义 Token 替换组件内硬编码十六进制颜色 | `tool/lint_design_tokens.dart` 禁止 `lib/src/app/` 与 `lib/src/features/` 出现未加 `// dart-define-allow-color` 豁免注释的 `Color(0x` 字面量；`test/theme_and_window_frame_test.dart` 守护核心色彩 Token | RESOLVED |
+| 圆角层级收敛 | 个别页面与播放浮层仍残留 `13px`、`20px`、`8px` 等偏离 7 级圆角层级的裸写 `BorderRadius.circular` | 将 `connection_home_page` / `playback_diagnostics_panel` 的 `13px` 归入 `AppRadius.borderMenu`、`8px` 卡片容器误用归入 `AppRadius.borderCard`、播放反馈胶囊 `20px` 归入 `AppRadius.borderCapsule`，其余 `6/8/10/12/14/16px` 字面量全部改用对应 `AppRadius.border*` 令牌，并在 `MASTER.md` 明确合法微件例外清单（`2/3/4/5.5/22/99`） | `tool/lint_design_tokens.dart` 禁止白名单 `{2, 3, 4, 5.5, 22, 99}` 之外的 `BorderRadius.circular(<数字>)`；`test/home_shell_interaction_test.dart` 保留 `r=22` 断言 | RESOLVED |
+| 模糊档位语义化 | `MASTER.md` 仅标注 `20-28`，实际代码分散存在 `10/12/18/20/24/26/28/30/32/34/38` 多档裸写 `sigma` | 在 `AppGlass` 定义四档语义模糊常数（`blurVeil=10`、`blurMini=12`、`blurPanel=24`、`blurImmersive=38`），全量替换 `lib/` 中组件模糊数值并同步更新 `MASTER.md` | `tool/lint_design_tokens.dart` 禁止 `lib/src/app/` 与 `lib/src/features/` 直接书写 `ImageFilter.blur(sigmaX/Y: <数字>)`（允许 `// dart-define-allow-blur` 注释特例），已接入 `.github/workflows/windows-release.yml` CI 流程 | RESOLVED |

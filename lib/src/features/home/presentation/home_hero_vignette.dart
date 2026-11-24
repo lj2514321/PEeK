@@ -1,3 +1,4 @@
+import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:flutter/material.dart';
 
 /// The carousel's default edge vignette.
@@ -26,10 +27,10 @@ class HomeHeroVignette extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.centerLeft,
                 end: Alignment.centerRight,
-                colors: const [
-                  Color(0xF5080B12),
-                  Color(0xD8080B12),
-                  Color(0x75080B12),
+                colors: [
+                  AppColors.vignette.withValues(alpha: 0xF5 / 255),
+                  AppColors.vignette.withValues(alpha: 0xD8 / 255),
+                  AppColors.vignette.withValues(alpha: 0x75 / 255),
                   Colors.transparent,
                 ],
                 stops: const [0.0, 0.38, 0.65, 1.0],
@@ -41,7 +42,10 @@ class HomeHeroVignette extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.bottomCenter,
                 end: Alignment.center,
-                colors: const [Color(0xD0080B12), Colors.transparent],
+                colors: [
+                  AppColors.vignette.withValues(alpha: 0xD0 / 255),
+                  Colors.transparent,
+                ],
               ),
             ),
           ),

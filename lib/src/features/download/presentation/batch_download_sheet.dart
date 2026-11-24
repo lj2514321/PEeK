@@ -138,7 +138,7 @@ class _BatchDownloadSheetState extends State<BatchDownloadSheet> {
     return GlassSheet(
       borderRadius: AppRadius.borderStage,
       radius: AppRadius.stage,
-      blur: 24.0,
+      blur: AppGlass.blurPanel,
       padding: const EdgeInsets.all(24),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 580, maxHeight: 640),
@@ -238,7 +238,7 @@ class _BatchDownloadSheetState extends State<BatchDownloadSheet> {
               child: Container(
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.03),
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: AppRadius.borderCard,
                   border: Border.all(color: Colors.white10),
                 ),
                 child: PeekSmoothScroll(
