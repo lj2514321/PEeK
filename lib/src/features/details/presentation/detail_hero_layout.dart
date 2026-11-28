@@ -139,6 +139,9 @@ class DetailPosterArt extends StatelessWidget {
     );
     if (!decorated) return art;
     return PosterAmbientGlow(
+      paletteUri: uri ?? item.imageUri ?? item.backdropUri,
+      paletteHeaders: item.imageHeaders,
+      // Fallback while the artwork palette is still being extracted.
       glowColor: AppColors.glowBlue.withValues(alpha: 0x45 / 255),
       borderRadius: AppRadius.value,
       child: art,

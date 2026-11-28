@@ -19,6 +19,12 @@ class _AnalyticsDashboardPageState extends State<AnalyticsDashboardPage> {
   List<ViewingRecord> _records = const [];
   bool _loading = true;
 
+  // Cached chart data: fl_chart decides whether to replay its swap animation
+  // by comparing data object identity, so rebuilding these on every build
+  // would re-animate the charts (visible flicker) on every tab switch.
+  BarChartData? _barChartData;
+  PieChartData? _pieChartData;
+
   @override
   void initState() {
     super.initState();
@@ -37,19 +43,112 @@ class _AnalyticsDashboardPageState extends State<AnalyticsDashboardPage> {
       setState(() {
         _records = list;
         _loading = false;
+        _rebuildChartData();
       });
     }
   }
 
+  /// Rebuilds cached chart data objects. Must only run when [_records]
+  /// actually changes; passing a fresh-but-identical data object to fl_chart
+  /// restarts its swap animation.
+  void _rebuildChartData() {
+    if (_records.isEmpty) {
+      _barChartData = null;
+      _pieChartData = null;
+      return;
+    }
+    final movieCount = _records.where((r) => r.kind == 'movie').length;
+    final seriesCount = _records.where((r) => r.kind == 'series').length;
+
+    _barChartData = BarChartData(
+      borderData: FlBorderData(show: false),
+      gridData: FlGridData(
+        show: true,
+        drawVerticalLine: false,
+        getDrawingHorizontalLine: (val) =>
+            FlLine(color: Colors.white.withValues(alpha: 0.08), strokeWidth: 1),
+      ),
+      titlesData: FlTitlesData(
+        leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+        topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+        rightTitles: const AxisTitles(
+          sideTitles: SideTitles(showTitles: false),
+        ),
+        bottomTitles: AxisTitles(
+          sideTitles: SideTitles(
+            showTitles: true,
+            getTitlesWidget: (value, meta) {
+              final idx = value.toInt();
+              if (idx >= 0 && idx < _records.length) {
+                final date = _records[idx].dateString;
+                final parts = date.split('-');
+                final label = parts.length > 2
+                    ? '${parts[1]}/${parts[2]}'
+                    : date;
+                return Padding(
+                  padding: const EdgeInsets.only(top: 8.0),
+                  child: Text(
+                    label,
+                    style: const TextStyle(
+                      color: AppColors.textTertiary,
+                      fontSize: 11,
+                    ),
+                  ),
+                );
+              }
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      ),
+      barGroups: [
+        for (var i = 0; i < _records.length; i++)
+          BarChartGroupData(
+            x: i,
+            barRods: [
+              BarChartRodData(
+                toY: _records[i].minutes.toDouble(),
+                color: AppColors.spotlight,
+                width: 18,
+                borderRadius: AppRadius.borderMicro,
+              ),
+            ],
+          ),
+      ],
+    );
+
+    _pieChartData = PieChartData(
+      sectionsSpace: 4,
+      centerSpaceRadius: 42,
+      sections: [
+        PieChartSectionData(
+          value: movieCount.toDouble(),
+          title: '电影',
+          color: AppColors.spotlight,
+          radius: 40,
+          titleStyle: const TextStyle(
+            fontWeight: FontWeight.bold,
+            color: Colors.black,
+            fontSize: 13,
+          ),
+        ),
+        PieChartSectionData(
+          value: seriesCount.toDouble(),
+          title: '剧集',
+          color: AppColors.cyan,
+          radius: 40,
+          titleStyle: const TextStyle(
+            fontWeight: FontWeight.bold,
+            color: Colors.black,
+            fontSize: 13,
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    if (_loading) {
-      return const Scaffold(
-        backgroundColor: Colors.transparent,
-        body: Center(child: CircularProgressIndicator()),
-      );
-    }
-
     final totalMinutes = _records.fold<int>(
       0,
       (sum, item) => sum + item.minutes,
@@ -84,7 +183,19 @@ class _AnalyticsDashboardPageState extends State<AnalyticsDashboardPage> {
                   leadingIcon: Icons.analytics_rounded,
                 ),
                 const SizedBox(height: 24),
-                if (_records.isEmpty)
+                if (_loading)
+                  // Stable dark placeholder frame while the local history
+                  // reads in: keeps the page layout identical to the loaded
+                  // state so first-visit tab transitions never pop.
+                  Container(
+                    width: double.infinity,
+                    height: 420,
+                    decoration: AppGlass.decoration(
+                      radius: AppRadius.stage,
+                      elevated: true,
+                    ),
+                  )
+                else if (_records.isEmpty)
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(24),
@@ -146,75 +257,7 @@ class _AnalyticsDashboardPageState extends State<AnalyticsDashboardPage> {
                           ),
                         ),
                         const SizedBox(height: 24),
-                        SizedBox(
-                          height: 220,
-                          child: BarChart(
-                            BarChartData(
-                              borderData: FlBorderData(show: false),
-                              gridData: FlGridData(
-                                show: true,
-                                drawVerticalLine: false,
-                                getDrawingHorizontalLine: (val) => FlLine(
-                                  color: Colors.white.withValues(alpha: 0.08),
-                                  strokeWidth: 1,
-                                ),
-                              ),
-                              titlesData: FlTitlesData(
-                                leftTitles: const AxisTitles(
-                                  sideTitles: SideTitles(showTitles: false),
-                                ),
-                                topTitles: const AxisTitles(
-                                  sideTitles: SideTitles(showTitles: false),
-                                ),
-                                rightTitles: const AxisTitles(
-                                  sideTitles: SideTitles(showTitles: false),
-                                ),
-                                bottomTitles: AxisTitles(
-                                  sideTitles: SideTitles(
-                                    showTitles: true,
-                                    getTitlesWidget: (value, meta) {
-                                      final idx = value.toInt();
-                                      if (idx >= 0 && idx < _records.length) {
-                                        final date = _records[idx].dateString;
-                                        final parts = date.split('-');
-                                        final label = parts.length > 2
-                                            ? '${parts[1]}/${parts[2]}'
-                                            : date;
-                                        return Padding(
-                                          padding: const EdgeInsets.only(
-                                            top: 8.0,
-                                          ),
-                                          child: Text(
-                                            label,
-                                            style: const TextStyle(
-                                              color: AppColors.textTertiary,
-                                              fontSize: 11,
-                                            ),
-                                          ),
-                                        );
-                                      }
-                                      return const SizedBox.shrink();
-                                    },
-                                  ),
-                                ),
-                              ),
-                              barGroups: [
-                                for (var i = 0; i < _records.length; i++)
-                                  BarChartGroupData(
-                                    x: i,
-                                    barRods: [
-                                      BarChartRodData(
-                                        toY: _records[i].minutes.toDouble(),
-                                        color: AppColors.spotlight,
-                                        width: 18,
-                                        borderRadius: AppRadius.borderMicro,
-                                      ),
-                                    ],
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
+                        SizedBox(height: 220, child: BarChart(_barChartData!)),
                       ],
                     ),
                   ),
@@ -243,36 +286,7 @@ class _AnalyticsDashboardPageState extends State<AnalyticsDashboardPage> {
                             SizedBox(
                               height: 180,
                               width: 180,
-                              child: PieChart(
-                                PieChartData(
-                                  sectionsSpace: 4,
-                                  centerSpaceRadius: 42,
-                                  sections: [
-                                    PieChartSectionData(
-                                      value: movieCount.toDouble(),
-                                      title: '电影',
-                                      color: AppColors.spotlight,
-                                      radius: 40,
-                                      titleStyle: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        color: Colors.black,
-                                        fontSize: 13,
-                                      ),
-                                    ),
-                                    PieChartSectionData(
-                                      value: seriesCount.toDouble(),
-                                      title: '剧集',
-                                      color: AppColors.cyan,
-                                      radius: 40,
-                                      titleStyle: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        color: Colors.black,
-                                        fontSize: 13,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
+                              child: PieChart(_pieChartData!),
                             ),
                             const SizedBox(width: 32),
                             Column(

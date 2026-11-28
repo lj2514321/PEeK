@@ -639,14 +639,14 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage>
     };
     final columns = (baseColumns + densityOffset).clamp(2, 8);
     final spacing = switch (_density) {
-      MediaGridDensity.spacious => 18.0,
-      MediaGridDensity.standard => 14.0,
-      MediaGridDensity.compact => 10.0,
+      MediaGridDensity.spacious => 20.0,
+      MediaGridDensity.standard => 16.0,
+      MediaGridDensity.compact => 8.0,
     };
     final childAspectRatio = switch (_density) {
-      MediaGridDensity.spacious => 0.61,
-      MediaGridDensity.standard => 0.63,
-      MediaGridDensity.compact => 0.65,
+      MediaGridDensity.spacious => 0.60,
+      MediaGridDensity.standard => 0.62,
+      MediaGridDensity.compact => 0.64,
     };
 
     final selectedItems = _items
@@ -794,7 +794,7 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage>
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: columns,
                         crossAxisSpacing: spacing,
-                        mainAxisSpacing: spacing + 6,
+                        mainAxisSpacing: spacing + 8,
                         childAspectRatio: childAspectRatio,
                       ),
                       delegate: SliverChildBuilderDelegate((context, index) {

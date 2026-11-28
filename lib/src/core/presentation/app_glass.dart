@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:ui';
 
+import 'package:embyplayer/src/core/presentation/ambient_palette.dart';
 import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/core/presentation/peek_media_image.dart';
 import 'package:flutter/material.dart';
@@ -182,11 +184,18 @@ abstract final class AppGlass {
 ///
 /// Projects a diffuse, softened atmospheric aura behind the foreground card,
 /// mimicking the backlight bounce of Apple TV / VisionOS spatial cards.
-class PosterAmbientGlow extends StatelessWidget {
+///
+/// When [paletteUri] is provided, the glow is sourced from the artwork's
+/// extracted [AmbientPalette] (shared cache with the global [AmbientBackdrop])
+/// so card backlight and window ambience always agree; [glowColor] then acts
+/// only as the pre-extraction fallback.
+class PosterAmbientGlow extends StatefulWidget {
   const PosterAmbientGlow({
     super.key,
     required this.child,
     this.glowColor,
+    this.paletteUri,
+    this.paletteHeaders = const {},
     this.borderRadius = AppRadius.value,
     this.blurRadius = 38.0,
     this.spreadRadius = 2.0,
@@ -195,23 +204,66 @@ class PosterAmbientGlow extends StatelessWidget {
 
   final Widget child;
   final Color? glowColor;
+  final Uri? paletteUri;
+  final Map<String, String> paletteHeaders;
   final double borderRadius;
   final double blurRadius;
   final double spreadRadius;
   final Offset offset;
 
   @override
+  State<PosterAmbientGlow> createState() => _PosterAmbientGlowState();
+}
+
+class _PosterAmbientGlowState extends State<PosterAmbientGlow> {
+  @override
+  void initState() {
+    super.initState();
+    _kickPaletteExtraction();
+  }
+
+  @override
+  void didUpdateWidget(covariant PosterAmbientGlow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.paletteUri != widget.paletteUri) {
+      _kickPaletteExtraction();
+    }
+  }
+
+  void _kickPaletteExtraction() {
+    final uri = widget.paletteUri;
+    if (uri == null || AppMotion.isTest) return;
+    if (AmbientPaletteExtractor.peek(uri) != null) return;
+    if (AmbientPaletteExtractor.isInFlight(uri)) return;
+    unawaited(
+      AmbientPaletteExtractor.extract(uri, headers: widget.paletteHeaders).then(
+        (palette) {
+          if (!mounted || palette == null) return;
+          if (widget.paletteUri != uri) return;
+          setState(() {});
+        },
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final glow = glowColor ?? Colors.white.withValues(alpha: 0.14);
+    final paletteUri = widget.paletteUri;
+    final palette = paletteUri != null
+        ? AmbientPaletteExtractor.peek(paletteUri)
+        : null;
+    final glow = palette != null
+        ? palette.primary.withValues(alpha: 0.30)
+        : (widget.glowColor ?? Colors.white.withValues(alpha: 0.14));
     return Container(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(borderRadius),
+        borderRadius: BorderRadius.circular(widget.borderRadius),
         boxShadow: [
           BoxShadow(
             color: glow,
-            blurRadius: blurRadius,
-            spreadRadius: spreadRadius,
-            offset: offset,
+            blurRadius: widget.blurRadius,
+            spreadRadius: widget.spreadRadius,
+            offset: widget.offset,
           ),
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.40),
@@ -220,7 +272,7 @@ class PosterAmbientGlow extends StatelessWidget {
           ),
         ],
       ),
-      child: child,
+      child: widget.child,
     );
   }
 }
@@ -532,6 +584,25 @@ class _AmbientBackdropState extends State<AmbientBackdrop> {
     [Color(0xFF174F7A), Color(0xFF1E355E), Color(0xFF0C1222)],
   ];
 
+  /// Kicks an artwork palette extraction (idempotent, deduped by the
+  /// extractor) and rebuilds once the palette lands so the gradient can
+  /// crossfade from the fallback hash theme into true artwork colors.
+  void _kickPaletteExtraction(SpatialAmbientState ambient) {
+    final uri = ambient.imageUri;
+    if (uri == null) return;
+    if (AmbientPaletteExtractor.peek(uri) != null) return;
+    if (AmbientPaletteExtractor.isInFlight(uri)) return;
+    unawaited(
+      AmbientPaletteExtractor.extract(uri, headers: ambient.imageHeaders).then((
+        palette,
+      ) {
+        if (!mounted || palette == null) return;
+        if (SpatialAmbientController.instance.value.imageUri != uri) return;
+        setState(() {});
+      }),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return AmbientBackdropScope(
@@ -542,7 +613,17 @@ class _AmbientBackdropState extends State<AmbientBackdrop> {
               ((ambient.itemId?.hashCode.abs() ?? ambient.paletteSeed) +
                   ambient.paletteSeed) %
               _ambientThemes.length;
-          final colors = _ambientThemes[themeIndex];
+
+          // Dynamic artwork palette takes precedence over the fixed hash
+          // themes once extraction completes; tests stay on the deterministic
+          // fallback so they never wait on image decoding.
+          AmbientPalette? palette;
+          final ambientUri = ambient.imageUri;
+          if (ambientUri != null && !AppMotion.isTest) {
+            palette = AmbientPaletteExtractor.peek(ambientUri);
+            if (palette == null) _kickPaletteExtraction(ambient);
+          }
+          final colors = palette?.gradient ?? _ambientThemes[themeIndex];
 
           return Stack(
             fit: StackFit.expand,
@@ -564,7 +645,7 @@ class _AmbientBackdropState extends State<AmbientBackdrop> {
                           switchOutCurve: Curves.easeInCubic,
                           child: RepaintBoundary(
                             key: ValueKey(
-                              'global-ambient-${ambient.itemId ?? 'default'}-${ambient.paletteSeed}',
+                              'global-ambient-${ambient.itemId ?? 'default'}-${ambient.paletteSeed}-${palette != null}',
                             ),
                             child: Stack(
                               fit: StackFit.expand,

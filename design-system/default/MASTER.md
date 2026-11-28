@@ -47,8 +47,9 @@
 
 ## 布局与间距
 
-- 使用 4/8pt 网格：4、8、12、16、24、32、48、64
-- 桌面内容最大宽度 1280px
+- 使用 4/8pt 网格：4、8、12、16、24、32、48、64（网格间距只允许取这些档位）
+- 桌面内容最大宽度 1440px（超出后内容居中，两侧留白）
+- 页面水平边距统一走 `PeekPageSpacing.horizontal`：桌面（≥720px）32px、紧凑（<720px）20px，各页面不得手写其他值
 - ≥1040px：224px 带文字侧栏
 - 720–1039px：80px 紧凑侧栏，但保留 Tooltip 与语义标签
 - <720px：底部导航，最多五项
@@ -63,8 +64,8 @@
 ## 层级与效果
 
 - 采用 VisionOS 空间流体玻璃拟态（Spatial Glass）：悬浮胶囊岛、物理级折射微边框与双层空间投影。
-- 全局动态环境光（`AmbientBackdrop` + `SpatialAmbientController`）：由顶层 `HomeShell` 统一承载多色域电影氛围光（暖金、赛博紫、深空蓝），随首页轮播或悬停海报平滑流转；子级一级页面（如媒体库、收藏、演员页）必须保持透明画布（`Colors.transparent`），严禁嵌套重复的 `AmbientBackdrop` 或不透明浅色 `SliverAppBar` 顶栏遮挡环境光。
-- 普通卡片：1px Outline，海报卡片支持背光溢出（`PosterAmbientGlow`）与 3D 视差倾斜高光（`Peek3DCard`）。
+- 全局动态环境光（`AmbientBackdrop` + `SpatialAmbientController`）：由顶层 `HomeShell` 统一承载电影氛围光。氛围光色优先由当前海报/背景图经 `AmbientPaletteExtractor`（48px 解码、12 色相桶投票、影院级压暗保饱和调色，32 条 LRU 缓存）实时提取，提取完成前回退到固定三档主题（暖金、赛博紫、深空蓝）；随首页轮播或详情页切换以 420ms 交叉淡入平滑流转；子级一级页面（如媒体库、收藏、演员页）必须保持透明画布（`Colors.transparent`），严禁嵌套重复的 `AmbientBackdrop` 或不透明浅色 `SliverAppBar` 顶栏遮挡环境光。
+- 普通卡片：1px Outline，海报卡片支持背光溢出（`PosterAmbientGlow`）与 3D 视差倾斜高光（`Peek3DCard`）。背光颜色优先取自同一海报的 `AmbientPalette.primary`（与全局环境光同源同色），提取完成前使用 `glowColor` 兜底。
 - 浮空胶囊与控制岛：采用 `AppGlass.visionOSDecoration`，迎光面采用 1.2px 半透白色渐变反光高光（Specular Rim Light），底部具有深邃接触阴影（blur 42）与蓝紫微光弥散层。
 - 模糊（`AppGlass` 四档语义令牌，禁止在组件内直接书写 `sigma` 数值，由 `tool/lint_design_tokens.dart` 强制约束）：
   - `blurVeil`（`10`）：轻纱档，用于播放状态浮层、快进/快退按压反馈
@@ -76,7 +77,7 @@
 
 ## 动效（2026 四合一空间流体动效体系）
 
-- **光学景深对焦溶解转场（`PeekIndexedTransitionStack`）**：一级导航切换采用相机变焦式光学虚化（`sigma` 快速合焦）、微景深缩放（`0.968 -> 1.0`）与方向微位移，并通过 `PeekTabTransitionScope` 广播激活代数（`activationEpoch`）。
+- **舞台灯光视差转场（`PeekIndexedTransitionStack`）**：一级导航切换采用"灯光先行"编排——全局环境光先流转，旧页面立即向行进反方向滑出（14px）淡出，新页面延迟 100ms 节拍后从行进方向滑入（32px），伴随黑场显影遮罩（28% → 0%）与 `0.97 -> 1.0` 纵深归位，并通过 `PeekTabTransitionScope` 广播激活代数（`activationEpoch`）。禁用整页高斯模糊合焦（每帧全页重栅格化导致掉帧与边缘闪边）。
 - **二维斜向错峰瀑布流编排（`PeekStaggeredGridItem`）**：媒体库、演员页、收藏页、作品集与横向内容轨卡片按二维斜向波浪（`row * 78ms + col * 52ms`）错峰触发弹簧上浮（`54px -> 0px`）、弹性缩放（`0.80 -> 1.025 -> 1.0`）与 3D 仰角翻转（`rotateX`）。定时器在 `addPostFrameCallback` 首帧布局完成后统一起跑，避免 `shrinkWrap` 同步布局吞噬错峰延迟；动画期间采用 `RepaintBoundary` 硬件合成，静止后自动卸载变换层以保持零滚动开销。
 - **点击锚点空间容器形变路由（`PeekSpatialPageRoute` + `PeekMotionOrigin`）**：记录用户点击卡片/按钮的归一化屏幕坐标，详情页直接从点击源锚点处弹簧展开，返回时精准收缩回原卡片位置，底层页面联动后退景深与光学虚化。
 - **灵动岛非对称流体拉伸指示器（`_LiquidRailIndicator`）**：侧边栏激活指示条采用快前沿（`Interval(0.0, 0.62)`）与慢后沿（`Interval(0.14, 1.0)`）非对称追赶，结合体积守恒挤压拉伸（Squash & Stretch）呈现液态水滴流动感。

@@ -1530,9 +1530,9 @@ class _TagWorksDialogState extends ConsumerState<TagWorksDialog> {
                       gridDelegate:
                           const SliverGridDelegateWithMaxCrossAxisExtent(
                             maxCrossAxisExtent: 140,
-                            childAspectRatio: 2 / 3.4,
-                            crossAxisSpacing: 14,
-                            mainAxisSpacing: 14,
+                            childAspectRatio: 0.62,
+                            crossAxisSpacing: 16,
+                            mainAxisSpacing: 16,
                           ),
                       itemCount: _items.length,
                       itemBuilder: (context, index) {

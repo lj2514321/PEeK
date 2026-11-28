@@ -92,3 +92,17 @@
 | 色彩 Token 单一事实源 | `MASTER.md` 仍记录旧款不透明 `#08090D`/`#0E1118` 色板及 `#58C99A`/`#FF8585`；`AppColors.indigo` 名为靛蓝实为天蓝 `#7DD3FC` | 以运行时代码为准同步更新 `MASTER.md` 与 `PROJECT.md` 色彩表并声明代码单一事实源；将 `AppColors.indigo` 重命名为 `AppColors.sky` 并全局更新引用；补充 `warningAmber`、`warningAmberLight`、`ratingGold`、`glowBlue`、`accentBlue` 等语义 Token 替换组件内硬编码十六进制颜色 | `tool/lint_design_tokens.dart` 禁止 `lib/src/app/` 与 `lib/src/features/` 出现未加 `// dart-define-allow-color` 豁免注释的 `Color(0x` 字面量；`test/theme_and_window_frame_test.dart` 守护核心色彩 Token | RESOLVED |
 | 圆角层级收敛 | 个别页面与播放浮层仍残留 `13px`、`20px`、`8px` 等偏离 7 级圆角层级的裸写 `BorderRadius.circular` | 将 `connection_home_page` / `playback_diagnostics_panel` 的 `13px` 归入 `AppRadius.borderMenu`、`8px` 卡片容器误用归入 `AppRadius.borderCard`、播放反馈胶囊 `20px` 归入 `AppRadius.borderCapsule`，其余 `6/8/10/12/14/16px` 字面量全部改用对应 `AppRadius.border*` 令牌，并在 `MASTER.md` 明确合法微件例外清单（`2/3/4/5.5/22/99`） | `tool/lint_design_tokens.dart` 禁止白名单 `{2, 3, 4, 5.5, 22, 99}` 之外的 `BorderRadius.circular(<数字>)`；`test/home_shell_interaction_test.dart` 保留 `r=22` 断言 | RESOLVED |
 | 模糊档位语义化 | `MASTER.md` 仅标注 `20-28`，实际代码分散存在 `10/12/18/20/24/26/28/30/32/34/38` 多档裸写 `sigma` | 在 `AppGlass` 定义四档语义模糊常数（`blurVeil=10`、`blurMini=12`、`blurPanel=24`、`blurImmersive=38`），全量替换 `lib/` 中组件模糊数值并同步更新 `MASTER.md` | `tool/lint_design_tokens.dart` 禁止 `lib/src/app/` 与 `lib/src/features/` 直接书写 `ImageFilter.blur(sigmaX/Y: <数字>)`（允许 `// dart-define-allow-blur` 注释特例），已接入 `.github/workflows/windows-release.yml` CI 流程 | RESOLVED |
+
+---
+
+## 第三轮审计修复记录（2026-11-28 布局归一与切换编排）
+
+| 审计维度 | 发现问题 | 修复措施 | 自动化门禁 | 状态 |
+|---|---|---|---|---|
+| 页面水平边距 | 双轨并存：`PeekPageSpacing` 为 28/16，媒体库/收藏/连接首页手写 32/20，切 tab 内容边缘跳 4px | `PeekPageSpacing.horizontal` 统一为 32/20（多数派），MASTER.md 明确"各页面不得手写其他值" | 沿用既有页面测试 | RESOLVED |
+| 内容最大宽度 | MASTER.md 写 1280，媒体库实际 1440 | 规范向实现低头：统一为 1440（超宽屏居中留白） | 文档对齐 | RESOLVED |
+| 网格间距 | 10/14/18/22 等脱离 4/8pt 网格 | 媒体库密度档归一为 8/16/20（纵距 +8），收藏 16/20，演员/作品集 16/24，详情推荐位 16/16 | MASTER.md 明确"网格间距只允许取网格档位" | RESOLVED |
+| 海报卡纵横比 | 全站 5 个值（0.588–0.65） | 统一基准 0.62：媒体库密度档 0.60/0.62/0.64，详情推荐位对齐 0.62 | 既有页面测试回归 | RESOLVED |
+| 一级导航切换动画 | 实现退化为轻淡入淡出，与文档宣称的"对焦溶解"严重不符；尝试恢复整页模糊导致掉帧与边缘闪边 | 重新设计为"舞台灯光先行（环境光先流转 100ms 节拍）+ 方向性水平视差（进 32px/出 14px）+ 黑场显影遮罩（28%→0%，零栅格成本）+ 0.97→1.0 纵深归位"；明确禁止整页高斯模糊合焦 | `test/peek_tab_transition_state_test.dart` | RESOLVED |
+| 页面 State 保活（根因级缺陷） | 切换动画的包装层（`Opacity`/`Transform`/遮罩 Stack）随进度包/拆，无 GlobalKey 锚定的目的页面子树被反复重父 → State 销毁重建：仪表盘等页每次切回都重新加载、内容闪烁、图表入场动画重播，且全站切 tab 暗失滚动位置 | `_DestinationMotionLayer` 为内容子树挂 GlobalKey 锚点，重父时整树搬移而非重建；仪表盘页消除 loading 整页替换（静止暗场占位面板）、fl_chart 数据对象改为字段缓存（引用比较重放动画的坑） | `test/peek_tab_transition_state_test.dart`（已验证无修复时必失败） | RESOLVED |
+| 环境光静态化 | 氛围光三色主题靠 hash 轮换，与当前内容无关 | 新增 `AmbientPaletteExtractor`（48px 解码、12 色相桶投票、影院级调色、32 条 LRU）：环境光优先取当前海报真实色调，兜底固定三档；`PosterAmbientGlow` 新增 `paletteUri` 让卡片背光与环境光同源 | `test/ambient_palette_test.dart`、`test/poster_ambient_glow_test.dart` | RESOLVED |

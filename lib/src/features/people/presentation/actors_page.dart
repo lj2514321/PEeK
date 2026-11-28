@@ -366,7 +366,7 @@ class ActorsPageState extends ConsumerState<ActorsPage>
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: columns,
                         crossAxisSpacing: 16,
-                        mainAxisSpacing: 22,
+                        mainAxisSpacing: 24,
                         childAspectRatio: 1.0,
                       ),
                       itemCount: _items.length,

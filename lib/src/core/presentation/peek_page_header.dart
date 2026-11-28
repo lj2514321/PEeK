@@ -3,10 +3,10 @@ import 'package:flutter/material.dart';
 
 /// Shared horizontal content insets across main tabs and sub-pages.
 abstract final class PeekPageSpacing {
-  /// Returns responsive horizontal page padding (`28` desktop, `16` compact).
+  /// Returns responsive horizontal page padding (`32` desktop, `20` compact).
   static double horizontal(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
-    return width < 720 ? 16.0 : 28.0;
+    return width < 720 ? 20.0 : 32.0;
   }
 
   /// Standard page header outer padding.

@@ -465,7 +465,7 @@ class FavoritesPageState extends ConsumerState<FavoritesPage>
                           gridDelegate:
                               SliverGridDelegateWithFixedCrossAxisCount(
                                 crossAxisCount: columns,
-                                crossAxisSpacing: 14,
+                                crossAxisSpacing: 16,
                                 mainAxisSpacing: 20,
                                 childAspectRatio: 0.62,
                               ),

@@ -517,7 +517,7 @@ class _PersonWorksPageState extends ConsumerState<PersonWorksPage> {
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: columns,
                         crossAxisSpacing: 16,
-                        mainAxisSpacing: 22,
+                        mainAxisSpacing: 24,
                         childAspectRatio: 0.62,
                       ),
                       itemCount: visibleItems.length,

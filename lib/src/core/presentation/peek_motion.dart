@@ -561,21 +561,31 @@ class _PeekStaggeredGridItemState extends State<PeekStaggeredGridItem>
   }
 }
 
-/// Optical Blur-Dissolve + Micro-Depth Stack for top-level navigation.
+/// Stage-lit Parallax + Rack-Focus Stack for top-level navigation.
 ///
-/// Combines camera rack-focus (`ImageFilter.blur` 12px -> 0px while animating),
-/// subtle directional drift (`18px -> 0px`), and `0.968 -> 1.0` depth condensation,
-/// while broadcasting [PeekTabTransitionScope] so child grids cascade in on every switch.
+/// Choreography per tab switch:
+/// 1. The global ambient light wash (`AmbientBackdrop`) starts its color
+///    transition immediately — the "stage lighting" moves first;
+/// 2. the outgoing page drifts sideways and dissolves at once;
+/// 3. the incoming page follows after a [enterDelay] beat, sliding in from
+///    the travel direction behind a dip-from-black veil (28% -> 0%) with a
+///    `0.97 -> 1.0` depth condensation, while broadcasting
+///    [PeekTabTransitionScope] so child grids cascade in on every switch.
 class PeekIndexedTransitionStack extends StatefulWidget {
   const PeekIndexedTransitionStack({
     super.key,
     required this.index,
     required this.children,
+    this.enterDelay = const Duration(milliseconds: 100),
   }) : assert(children.length > 0),
        assert(index >= 0 && index < children.length);
 
   final int index;
   final List<Widget> children;
+
+  /// Beat between the outgoing page's exit and the incoming page's entrance,
+  /// letting the ambient lighting shift read before the new scene lands.
+  final Duration enterDelay;
 
   @override
   State<PeekIndexedTransitionStack> createState() =>
@@ -628,6 +638,7 @@ class _PeekIndexedTransitionStackState
               direction: _direction,
               enterDuration: enterDuration,
               exitDuration: exitDuration,
+              enterDelay: widget.enterDelay,
               child: widget.children[childIndex],
             ),
         ],
@@ -643,6 +654,7 @@ class _DestinationMotionLayer extends StatefulWidget {
     required this.direction,
     required this.enterDuration,
     required this.exitDuration,
+    required this.enterDelay,
     required this.child,
   });
 
@@ -650,6 +662,7 @@ class _DestinationMotionLayer extends StatefulWidget {
   final int direction;
   final Duration enterDuration;
   final Duration exitDuration;
+  final Duration enterDelay;
   final Widget child;
 
   @override
@@ -661,9 +674,17 @@ class _DestinationMotionLayerState extends State<_DestinationMotionLayer>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   late bool _offstage;
-  double _inactiveDy = 18.0;
-  double _inactiveScale = 0.968;
+  double _inactiveDx = 32.0;
+  double _inactiveScale = 0.97;
   int _activationEpoch = 0;
+  int _enterToken = 0;
+
+  /// Keeps the destination's element subtree (and its State) alive across the
+  /// transition choreography: the builder re-parents this subtree between a
+  /// bare fast path, an Opacity wrapper, and a veil Stack wrapper as the
+  /// animation progresses. Without a GlobalKey those re-parents unmount and
+  /// recreate the destination's State on every tab switch.
+  final GlobalKey _contentKey = GlobalKey();
 
   @override
   void initState() {
@@ -699,13 +720,25 @@ class _DestinationMotionLayerState extends State<_DestinationMotionLayer>
 
     if (widget.active) {
       _activationEpoch++;
-      _inactiveDy = widget.direction >= 0 ? 10.0 : -10.0;
-      _inactiveScale = 0.982;
+      _inactiveDx = widget.direction >= 0 ? 32.0 : -32.0;
+      _inactiveScale = 0.97;
       _offstage = false;
-      _controller.forward(from: 0.0);
+      final token = ++_enterToken;
+      if (widget.enterDelay > Duration.zero) {
+        // Stage-lit entrance: let the ambient wash shift first, then bring
+        // the scene in. A stale token means the layer was deactivated or
+        // re-activated before the beat elapsed.
+        Future<void>.delayed(widget.enterDelay, () {
+          if (!mounted || !widget.active || token != _enterToken) return;
+          _controller.forward(from: 0.0);
+        });
+      } else {
+        _controller.forward(from: 0.0);
+      }
     } else {
-      _inactiveDy = widget.direction >= 0 ? -8.0 : 8.0;
-      _inactiveScale = 0.986;
+      _enterToken++;
+      _inactiveDx = widget.direction >= 0 ? -14.0 : 14.0;
+      _inactiveScale = 0.985;
       _controller.reverse(from: _controller.value.clamp(0.01, 1.0));
     }
   }
@@ -721,6 +754,7 @@ class _DestinationMotionLayerState extends State<_DestinationMotionLayer>
   @override
   Widget build(BuildContext context) {
     final scopedChild = TickerMode(
+      key: _contentKey,
       // Keep child tickers alive while the exit transition is still visible,
       // and freeze them once the layer is completely dismissed offstage.
       enabled: widget.active || !_offstage,
@@ -752,19 +786,39 @@ class _DestinationMotionLayerState extends State<_DestinationMotionLayer>
             final t = widget.active
                 ? const Cubic(0.26, 0.86, 0.24, 1.0).transform(raw)
                 : Curves.easeOutCubic.transform(raw);
-            final dy = _inactiveDy * (1.0 - t);
+            final dx = _inactiveDx * (1.0 - t);
             final scale = _inactiveScale + ((1.0 - _inactiveScale) * t);
             final opacity = Curves.easeOutQuad.transform(
               (raw * 1.4).clamp(0.0, 1.0),
             );
-            return Transform.translate(
-              offset: Offset(0.0, dy),
+            Widget transformed = Transform.translate(
+              offset: Offset(dx, 0.0),
               child: Transform.scale(
                 scale: scale,
                 alignment: Alignment.center,
                 child: Opacity(opacity: opacity, child: child),
               ),
             );
+            // Cinematic dip-from-black veil on entrance instead of a gaussian
+            // blur: a plain color overlay costs zero raster work, while a
+            // blur re-rasterizes the whole page every frame (jank) and fringes
+            // the sliding edges (flicker).
+            final veilOpacity = widget.active ? (1.0 - t) * 0.28 : 0.0;
+            if (veilOpacity > 0.01) {
+              transformed = Stack(
+                fit: StackFit.passthrough,
+                children: [
+                  transformed,
+                  IgnorePointer(
+                    child: Opacity(
+                      opacity: veilOpacity,
+                      child: const ColoredBox(color: Colors.black),
+                    ),
+                  ),
+                ],
+              );
+            }
+            return transformed;
           },
           child: scopedChild,
         ),
