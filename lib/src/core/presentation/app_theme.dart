@@ -114,6 +114,13 @@ abstract final class AppRadius {
   static const RoundedRectangleBorder shape = shapeCapsule;
 }
 
+/// Numeric text helpers: tabular figures keep stats, counters and timecodes
+/// from jittering horizontally as digits change (Linear/Notion-style polish).
+abstract final class AppTextStyles {
+  static TextStyle tabular(TextStyle base) =>
+      base.copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+}
+
 abstract final class AppMotion {
   static const fast = Duration(milliseconds: 180);
   static const standard = Duration(milliseconds: 240);
