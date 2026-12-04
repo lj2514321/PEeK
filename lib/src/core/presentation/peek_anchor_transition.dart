@@ -1,9 +1,11 @@
 import 'dart:ui' as ui;
 
+import 'package:embyplayer/src/core/diagnostics/interaction_trace_log.dart';
 import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/core/presentation/peek_spring.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 /// Hands the "a shared element is in the air" flag from the route transition
 /// down to the page.
@@ -38,6 +40,129 @@ class PeekSharedFlight extends InheritedWidget {
   static final ValueNotifier<double> cardFlightOpacity = ValueNotifier<double>(
     1.0,
   );
+
+  /// Whether any spatial/anchor route transition animation is actively running.
+  ///
+  /// Used by heavy chrome overlays (such as the top-right window controls or
+  /// scrolled subpage app bar) to pause full-pass BackdropFilter readbacks
+  /// during the 340–440 ms flight without changing resting appearance.
+  static final ValueNotifier<bool> routeTransitionActive = ValueNotifier<bool>(
+    false,
+  );
+
+  static int _activeTransitionCount = 0;
+  static String _routeTransitionSource = 'route';
+  static bool _routeTransitionPublishScheduled = false;
+
+  /// [source] names who is flying (`anchor-morph`, `spatial`, `warmup`), so the
+  /// trace can attribute a slow frame to the motion that caused it.
+  static void beginRouteTransition({String source = 'route'}) {
+    _activeTransitionCount++;
+    _routeTransitionSource = source;
+    _publishRouteTransitionState();
+  }
+
+  static void endRouteTransition() {
+    if (_activeTransitionCount > 0) {
+      _activeTransitionCount--;
+    }
+    _publishRouteTransitionState();
+  }
+
+  static void _publishRouteTransitionState() {
+    final active = _activeTransitionCount > 0;
+    InteractionTraceLog.instance.setRouteTransitionActive(
+      active,
+      source: _routeTransitionSource,
+    );
+    if (routeTransitionActive.value == active) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      if (_routeTransitionPublishScheduled) return;
+      _routeTransitionPublishScheduled = true;
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        _routeTransitionPublishScheduled = false;
+        final next = _activeTransitionCount > 0;
+        if (routeTransitionActive.value != next) {
+          routeTransitionActive.value = next;
+        }
+      });
+      return;
+    }
+    routeTransitionActive.value = active;
+  }
+
+  /// Whether a page is being animated as a whole inside the tab stack.
+  ///
+  /// `PeekIndexedTransitionStack` slides, scales and fades the destination
+  /// under an `Opacity` layer for the length of a tab switch. A backdrop
+  /// filter inside that layer can only sample what is already painted in it,
+  /// which is the page's own transparent canvas — so the gaussian and its
+  /// colour matrix are rasterized on every frame and never reach the screen.
+  /// Panels read [glassBlurPaused] to skip that work.
+  ///
+  /// Kept separate from [routeTransitionActive] because the chrome (top bar,
+  /// rail, window controls) lives *outside* the layer: it keeps its blur
+  /// during a tab switch and only pauses for route flights.
+  static final ValueNotifier<bool> contentMotionActive = ValueNotifier<bool>(
+    false,
+  );
+
+  static int _contentMotionCount = 0;
+  static bool _contentMotionPublishScheduled = false;
+
+  static void beginContentMotion() {
+    _contentMotionCount++;
+    _publishContentMotionState();
+  }
+
+  static void endContentMotion() {
+    if (_contentMotionCount > 0) _contentMotionCount--;
+    _publishContentMotionState();
+  }
+
+  /// Publishes the ref-count as a boolean, deferred out of the build phase.
+  ///
+  /// The tab stack flips this from `didUpdateWidget`, i.e. while the frame is
+  /// already building; notifying the glass panels there would call
+  /// `markNeedsBuild` during build. [routeTransitionActive] solves the same
+  /// problem the same way.
+  static void _publishContentMotionState() {
+    final active = _contentMotionCount > 0;
+    InteractionTraceLog.instance.setContentMotionActive(active);
+    if (contentMotionActive.value == active) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      if (_contentMotionPublishScheduled) return;
+      _contentMotionPublishScheduled = true;
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        _contentMotionPublishScheduled = false;
+        final next = _contentMotionCount > 0;
+        if (contentMotionActive.value != next) {
+          contentMotionActive.value = next;
+        }
+      });
+      return;
+    }
+    contentMotionActive.value = active;
+  }
+
+  /// Both signals that turn an in-page backdrop blur into pure cost: a route
+  /// flight ([routeTransitionActive]) and a tab switch ([contentMotionActive]).
+  static final Listenable glassBlurSignals = Listenable.merge([
+    routeTransitionActive,
+    contentMotionActive,
+  ]);
+
+  /// Whether in-page glass should skip its `BackdropFilter` right now.
+  static bool get glassBlurPaused =>
+      routeTransitionActive.value || contentMotionActive.value;
+
+  @visibleForTesting
+  static void resetContentMotionForTesting() {
+    _contentMotionCount = 0;
+    contentMotionActive.value = false;
+  }
 
   final ValueListenable<bool> flying;
   final Animation<double>? routeAnimation;
@@ -101,7 +226,7 @@ class PeekFlightSourceHider extends StatelessWidget {
           child: content,
         );
       },
-      child: child,
+      child: RepaintBoundary(child: child),
     );
   }
 }
@@ -143,6 +268,7 @@ class PeekAnchorMorphTransition extends StatefulWidget {
     this.source,
     this.originCardToken,
     this.originClipFractions = EdgeInsets.zero,
+    this.transitionSource = 'anchor-morph',
   });
 
   /// Drives the flight, 0 = on the card, 1 = in the poster slot.
@@ -174,6 +300,11 @@ class PeekAnchorMorphTransition extends StatefulWidget {
   /// these fractional insets (0..1) define what was clipped out so that the flyer can
   /// smoothly retract to and expand from the exact visible ratio.
   final EdgeInsets originClipFractions;
+
+  /// Trace label for this flight. The startup exerciser runs the same widget
+  /// behind the splash with `warmup`, so its compile cost is not mistaken for a
+  /// navigation the user actually made.
+  final String transitionSource;
 
   final Widget child;
 
@@ -223,29 +354,57 @@ class PeekAnchorMorphTransition extends StatefulWidget {
 class _PeekAnchorMorphTransitionState extends State<PeekAnchorMorphTransition> {
   final ValueNotifier<bool> _flying = ValueNotifier<bool>(false);
   final ValueNotifier<double> _scrollOffset = ValueNotifier<double>(0.0);
+  final GlobalKey _pageChildKey = GlobalKey();
+  late Listenable _mergedAnimation;
+  Widget? _cachedPoster;
+  Widget? _cachedSource;
+  bool _transitionActive = false;
   Size? _lastScreenSize;
 
   @override
   void initState() {
     super.initState();
+    _mergedAnimation = Listenable.merge([
+      widget.animation,
+      widget.secondaryAnimation,
+    ]);
+    _refreshCachedArtwork();
     widget.animation.addListener(_syncFlying);
+    widget.animation.addStatusListener(_syncTransitionStatus);
     _scrollOffset.addListener(_onScrollOffsetChanged);
     _syncFlying();
+    _syncTransitionStatus(widget.animation.status);
   }
 
   @override
   void didUpdateWidget(PeekAnchorMorphTransition oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.poster != widget.poster ||
+        oldWidget.source != widget.source) {
+      _refreshCachedArtwork();
+    }
+    if (oldWidget.animation != widget.animation ||
+        oldWidget.secondaryAnimation != widget.secondaryAnimation) {
+      _mergedAnimation = Listenable.merge([
+        widget.animation,
+        widget.secondaryAnimation,
+      ]);
+    }
     if (oldWidget.animation != widget.animation) {
       oldWidget.animation.removeListener(_syncFlying);
+      oldWidget.animation.removeStatusListener(_syncTransitionStatus);
       widget.animation.addListener(_syncFlying);
+      widget.animation.addStatusListener(_syncTransitionStatus);
       _syncFlying();
+      _syncTransitionStatus(widget.animation.status);
     }
   }
 
   @override
   void dispose() {
     widget.animation.removeListener(_syncFlying);
+    widget.animation.removeStatusListener(_syncTransitionStatus);
+    _setTransitionActive(false);
     _scrollOffset.removeListener(_onScrollOffsetChanged);
     final token = widget.originCardToken;
     if (token != null && PeekSharedFlight.activeCardToken.value == token) {
@@ -255,6 +414,31 @@ class _PeekAnchorMorphTransitionState extends State<PeekAnchorMorphTransition> {
     _flying.dispose();
     _scrollOffset.dispose();
     super.dispose();
+  }
+
+  void _refreshCachedArtwork() {
+    _cachedPoster = widget.poster == null
+        ? null
+        : RepaintBoundary(child: widget.poster!);
+    _cachedSource = widget.source == null
+        ? null
+        : RepaintBoundary(child: widget.source!);
+  }
+
+  void _syncTransitionStatus(AnimationStatus status) {
+    _setTransitionActive(
+      status == AnimationStatus.forward || status == AnimationStatus.reverse,
+    );
+  }
+
+  void _setTransitionActive(bool active) {
+    if (_transitionActive == active) return;
+    _transitionActive = active;
+    if (active) {
+      PeekSharedFlight.beginRouteTransition(source: widget.transitionSource);
+    } else {
+      PeekSharedFlight.endRouteTransition();
+    }
   }
 
   void _onScrollOffsetChanged() {
@@ -503,10 +687,7 @@ class _PeekAnchorMorphTransitionState extends State<PeekAnchorMorphTransition> {
         final baseDestination = widget.destination(screen);
 
         return AnimatedBuilder(
-          animation: Listenable.merge([
-            widget.animation,
-            widget.secondaryAnimation,
-          ]),
+          animation: _mergedAnimation,
           builder: (context, child) {
             final raw = widget.animation.value.clamp(0.0, 1.0);
             final recess = PeekCurves.depthRecess.transform(
@@ -570,28 +751,37 @@ class _PeekAnchorMorphTransitionState extends State<PeekAnchorMorphTransition> {
                         color: Colors.black.withValues(alpha: 0.44 * e),
                       ),
                     ),
-                  if (showContainerChrome)
-                    Positioned.fromRect(
-                      key: const ValueKey('anchor-shadow'),
-                      rect: currentRect,
-                      child: IgnorePointer(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(radius),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(
-                                  alpha: 0.55 * chromeFade,
-                                ),
-                                blurRadius: 20,
-                                spreadRadius: 1,
-                                offset: const Offset(0, 10),
+                  if (showContainerChrome) ...[
+                    Builder(
+                      builder: (context) {
+                        final shadowAlpha = 0.55 * chromeFade * chromeFade;
+                        final shadowBlur = ui.lerpDouble(18.0, 10.0, e) ?? 14.0;
+                        return Positioned.fromRect(
+                          key: const ValueKey('anchor-shadow'),
+                          rect: currentRect,
+                          child: IgnorePointer(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(radius),
+                                boxShadow: shadowAlpha >= 0.01
+                                    ? [
+                                        BoxShadow(
+                                          color: Colors.black.withValues(
+                                            alpha: shadowAlpha,
+                                          ),
+                                          blurRadius: shadowBlur,
+                                          spreadRadius: 1,
+                                          offset: const Offset(0, 10),
+                                        ),
+                                      ]
+                                    : const [],
                               ),
-                            ],
+                            ),
                           ),
-                        ),
-                      ),
+                        );
+                      },
                     ),
+                  ],
                   KeyedSubtree(key: const ValueKey('anchor-page'), child: page),
                   if (showContainerChrome)
                     Positioned.fromRect(
@@ -671,57 +861,79 @@ class _PeekAnchorMorphTransitionState extends State<PeekAnchorMorphTransition> {
       radius: radius,
     );
 
+    final double bgOpacity;
+    final double pageOpacity;
+    final double pullScale;
+    final Alignment pullAlignment;
+    final bool showScrolledCover;
+    final Widget? coverWidget = widget.source ?? widget.poster;
+    double coverAlpha = 0.0;
+
     if (!isReverse) {
       final t =
           ((raw - PeekAnchorMorphTransition.pageFadeStart) /
                   (PeekAnchorMorphTransition.pageFadeEnd -
                       PeekAnchorMorphTransition.pageFadeStart))
               .clamp(0.0, 1.0);
-      final opacity = t * t * (3 - 2 * t);
-      return ClipRRect(
-        clipper: clipper,
-        clipBehavior: e >= 0.999 ? Clip.none : Clip.antiAlias,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            const ColoredBox(color: Color(0xFF0A0E17)),
-            Opacity(opacity: opacity, child: child),
-          ],
-        ),
-      );
+      bgOpacity = 1.0;
+      pageOpacity = t * t * (3 - 2 * t);
+      pullScale = 1.0;
+      pullAlignment = Alignment.center;
+      showScrolledCover = false;
+    } else {
+      // Reverse collapse: shrink the container shell all the way back to the
+      // pressed card (`_visibleOriginRect`) while gently pulling and dissolving
+      // inner UI ahead of the tight final crop so text is never clipped sharply.
+      final contentT = ((raw - 0.36) / (0.95 - 0.36)).clamp(0.0, 1.0);
+      pageOpacity = contentT * contentT * (3 - 2 * contentT);
+      final shellT = ((raw - 0.02) / (0.20 - 0.02)).clamp(0.0, 1.0);
+      bgOpacity = shellT * shellT * (3 - 2 * shellT);
+
+      final originCenter = _visibleOriginRect.center;
+      pullAlignment = screen.width > 0 && screen.height > 0
+          ? Alignment(
+              ((originCenter.dx / screen.width) * 2.0 - 1.0).clamp(-1.0, 1.0),
+              ((originCenter.dy / screen.height) * 2.0 - 1.0).clamp(-1.0, 1.0),
+            )
+          : Alignment.center;
+      pullScale = ui.lerpDouble(0.86, 1.0, e)!;
+      coverAlpha = ((1.0 - pageOpacity) * bgOpacity).clamp(0.0, 1.0);
+      showScrolledCover =
+          scrolledOut && coverWidget != null && coverAlpha > 0.001;
     }
 
-    // Reverse collapse: shrink the container shell all the way back to the
-    // pressed card (`_visibleOriginRect`) while gently pulling and dissolving
-    // inner UI ahead of the tight final crop so text is never clipped sharply.
-    final contentT = ((raw - 0.36) / (0.95 - 0.36)).clamp(0.0, 1.0);
-    final contentOpacity = contentT * contentT * (3 - 2 * contentT);
-    final shellT = ((raw - 0.02) / (0.20 - 0.02)).clamp(0.0, 1.0);
-    final shellOpacity = shellT * shellT * (3 - 2 * shellT);
+    final settled = e >= 0.999;
 
-    final originCenter = _visibleOriginRect.center;
-    final pullAlignment = screen.width > 0 && screen.height > 0
-        ? Alignment(
-            ((originCenter.dx / screen.width) * 2.0 - 1.0).clamp(-1.0, 1.0),
-            ((originCenter.dy / screen.height) * 2.0 - 1.0).clamp(-1.0, 1.0),
-          )
-        : Alignment.center;
-    final pullScale = ui.lerpDouble(0.86, 1.0, e)!;
-    final coverWidget = widget.source ?? widget.poster;
-    final coverAlpha = ((1.0 - contentOpacity) * shellOpacity).clamp(0.0, 1.0);
+    // The page fade is composited against the opaque canvas painted below it,
+    // never against the grid behind the container: `bgOpacity` is 1.0 for the
+    // whole forward flight, and on the reverse it only ramps up over raw
+    // 0.02–0.20 while `pageOpacity` stays 0 until raw 0.36. Those ranges do not
+    // overlap, so whenever the page is visible its backdrop is this flat canvas.
+    //
+    // That makes a veil equivalent to an `Opacity` layer, exactly:
+    //   opacity: α·c·page + (1-α·c)·canvas
+    //   veil:    same term for term, because the page is first composited over
+    //            the canvas at full coverage and then dimmed by the veil.
+    // Both equal α·c·page + (1-α·c)·canvas for a pixel with page coverage c,
+    // so the veil is pixel-identical — and it costs one solid rect instead of a
+    // full-window `saveLayer` re-composited on every frame of the flight.
+    //
+    // The `Opacity` wrapper stays in the tree with a constant value so the
+    // anchored subtree is never re-parented mid-flight; it is 0.0 while the page
+    // is invisible (painted by neither, exactly as before) and 1.0 otherwise
+    // (`RenderOpacity` drops the layer at full alpha).
+    final pageVisible = pageOpacity > 0.001;
+    final veilAlpha = pageVisible ? (1.0 - pageOpacity).clamp(0.0, 1.0) : 0.0;
 
     return ClipRRect(
-      clipper: clipper,
-      clipBehavior: e >= 0.999 ? Clip.none : Clip.antiAlias,
+      clipper: settled ? null : clipper,
+      clipBehavior: settled ? Clip.none : Clip.antiAlias,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          if (shellOpacity > 0.001)
-            Opacity(
-              opacity: shellOpacity,
-              child: const ColoredBox(color: Color(0xFF0A0F1D)),
-            ),
-          if (scrolledOut && coverWidget != null && coverAlpha > 0.001)
+          if (bgOpacity > 0.001)
+            ColoredBox(color: AppColors.canvas.withValues(alpha: bgOpacity)),
+          if (showScrolledCover)
             Positioned.fill(
               key: const Key('scrolled-cover-box'),
               child: Opacity(
@@ -742,13 +954,23 @@ class _PeekAnchorMorphTransitionState extends State<PeekAnchorMorphTransition> {
               ),
             ),
           Opacity(
-            opacity: contentOpacity,
+            opacity: pageVisible ? 1.0 : 0.0,
             child: Transform.scale(
               scale: pullScale,
               alignment: pullAlignment,
-              child: child,
+              child: KeyedSubtree(
+                key: _pageChildKey,
+                child: RepaintBoundary(child: child),
+              ),
             ),
           ),
+          if (veilAlpha > 0.001)
+            Positioned.fill(
+              child: ColoredBox(
+                key: const Key('page-veil'),
+                color: AppColors.canvas.withValues(alpha: veilAlpha),
+              ),
+            ),
         ],
       ),
     );
@@ -787,15 +1009,13 @@ class _PeekAnchorMorphTransitionState extends State<PeekAnchorMorphTransition> {
 
     Widget posterContent = ClipRRect(
       borderRadius: _flyingBorderRadius(shapeE),
-      child: RepaintBoundary(
-        child: _artwork(
-          blend: blend,
-          destination: destination,
-          frame: frame,
-          alignment: _edgeAlignment,
-          wide: widget.originRect.width > widget.originRect.height,
-          shapeE: shapeE,
-        ),
+      child: _artwork(
+        blend: blend,
+        destination: destination,
+        frame: frame,
+        alignment: _edgeAlignment,
+        wide: widget.originRect.width > widget.originRect.height,
+        shapeE: shapeE,
       ),
     );
 
@@ -829,8 +1049,8 @@ class _PeekAnchorMorphTransitionState extends State<PeekAnchorMorphTransition> {
     required bool wide,
     required double shapeE,
   }) {
-    final poster = widget.poster;
-    final source = widget.source;
+    final poster = _cachedPoster;
+    final source = _cachedSource;
     if (source == null || poster == null || !wide) {
       return FittedBox(
         fit: BoxFit.cover,
@@ -879,23 +1099,22 @@ class _PeekAnchorMorphTransitionState extends State<PeekAnchorMorphTransition> {
       renderedSource = source;
     }
 
+    final fittedPoster = FittedBox(
+      fit: BoxFit.cover,
+      alignment: alignment,
+      child: SizedBox(
+        width: destination.width,
+        height: destination.height,
+        child: poster,
+      ),
+    );
+
     return Stack(
       fit: StackFit.expand,
       children: [
         // Fills the frame: matches the pressed card exactly at the start.
         Opacity(opacity: (1 - blend).clamp(0.0, 1.0), child: renderedSource),
-        Opacity(
-          opacity: blend.clamp(0.0, 1.0),
-          child: FittedBox(
-            fit: BoxFit.cover,
-            alignment: alignment,
-            child: SizedBox(
-              width: destination.width,
-              height: destination.height,
-              child: poster,
-            ),
-          ),
-        ),
+        Opacity(opacity: blend.clamp(0.0, 1.0), child: fittedPoster),
       ],
     );
   }

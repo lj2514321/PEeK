@@ -1,3 +1,4 @@
+import 'package:embyplayer/src/core/diagnostics/interaction_trace_log.dart';
 import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/core/domain/media_item.dart';
 import 'package:embyplayer/src/core/presentation/peek_motion.dart';
@@ -48,6 +49,15 @@ class _PeekPipelineExerciserState extends State<PeekPipelineExerciser>
   late final AnimationController _ticker;
   bool _done = false;
 
+  /// Frames the ticker actually advanced, i.e. frames this exerciser painted.
+  int _framesPainted = 0;
+
+  /// Whether the flight reached its end. The two frames after it are the ones
+  /// that compile the *settled* page, so completing is not the same as being
+  /// useful.
+  bool _animationFinished = false;
+  bool _outcomeRecorded = false;
+
   /// A page-shaped payload: the page renders its hero, glass panels, spec
   /// grids and rails without touching the network.
   static const MediaItem _warmupItem = MediaItem(
@@ -82,29 +92,53 @@ class _PeekPipelineExerciserState extends State<PeekPipelineExerciser>
     super.initState();
     _ticker =
         AnimationController(
-          vsync: this,
-          duration: const Duration(milliseconds: 520),
-        )..addStatusListener((status) {
-          if (status == AnimationStatus.completed && mounted) {
-            _ticker.stop();
-            // The transition drops its anti-aliased rounded clip once it
-            // completes, which re-rasterizes the page unclipped. Keep painting
-            // for two more frames so that state is compiled too — measured as
-            // a 142 ms frame at the end of the first real transition.
-            WidgetsBinding.instance.addPostFrameCallback((_) {
+            vsync: this,
+            duration: const Duration(milliseconds: 520),
+          )
+          ..addListener(() => _framesPainted++)
+          ..addStatusListener((status) {
+            if (status == AnimationStatus.completed && mounted) {
+              _animationFinished = true;
+              _ticker.stop();
+              // The transition drops its anti-aliased rounded clip once it
+              // completes, which re-rasterizes the page unclipped. Keep painting
+              // for two more frames so that state is compiled too — measured as
+              // a 142 ms frame at the end of the first real transition.
               WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (mounted) setState(() => _done = true);
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) setState(() => _done = true);
+                });
               });
-            });
-          }
-        });
+            }
+          });
     _ticker.forward();
   }
 
   @override
   void dispose() {
+    _recordOutcome();
     _ticker.dispose();
     super.dispose();
+  }
+
+  /// Reports whether the warm-up reached the states it exists to compile.
+  ///
+  /// `PeekWarmupGate` removes this widget when the curtain starts lifting, and
+  /// that moment is the same 520 ms the ticker needs, so the run can be cut
+  /// short. A truncated warm-up is indistinguishable from a complete one in the
+  /// frame timings — both flush a `transition_perf_summary` — while silently
+  /// handing the remainder to the first navigation the user actually makes.
+  void _recordOutcome() {
+    if (_outcomeRecorded) return;
+    _outcomeRecorded = true;
+    final outcome = _done
+        ? 'completed'
+        : (_animationFinished ? 'cut_off_settled' : 'cut_off_animating');
+    InteractionTraceLog.instance.record('warmup_exerciser', {
+      'outcome': outcome,
+      'framesPainted': _framesPainted,
+      'progress': _ticker.value,
+    });
   }
 
   @override
@@ -121,6 +155,7 @@ class _PeekPipelineExerciserState extends State<PeekPipelineExerciser>
             originRect: const Rect.fromLTWH(140, 220, 156, 234),
             destination: (screen) => DetailHeroLayout.of(screen).posterRect,
             poster: const DetailPosterArt(item: _warmupItem),
+            transitionSource: 'warmup',
             child: const MediaDetailPage(
               account: null,
               initialItem: _warmupItem,

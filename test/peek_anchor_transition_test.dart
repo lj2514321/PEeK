@@ -88,6 +88,46 @@ void main() {
     expect(_pageOpacity(tester), 1.0);
   });
 
+  testWidgets('mid-flight the page is dimmed by a veil, not an opacity layer', (
+    tester,
+  ) async {
+    final controller = await _pump(tester);
+
+    controller.value = 0.3;
+    await tester.pump();
+
+    // A fractional Opacity here would put the whole page inside a saveLayer that
+    // is re-composited every frame of the flight. The equivalent veil is a
+    // single solid rect.
+    final opacity = tester.widget<Opacity>(
+      find
+          .ancestor(
+            of: find.byKey(const Key('page-bg')),
+            matching: find.byType(Opacity),
+          )
+          .first,
+    );
+    expect(
+      opacity.opacity,
+      1.0,
+      reason:
+          'the anchored page must not sit inside a fractional opacity layer',
+    );
+
+    final veil = find.byKey(const Key('page-veil'));
+    expect(veil, findsOneWidget);
+    final veilAlpha = tester.widget<ColoredBox>(veil).color.a;
+    expect(veilAlpha, greaterThan(0));
+    expect(veilAlpha, lessThan(1));
+
+    // Veil and opacity must describe the same picture.
+    final expected = ((0.3 - 0.08) / (0.62 - 0.08)).clamp(0.0, 1.0);
+    expect(
+      _pageOpacity(tester)!,
+      closeTo(expected * expected * (3 - 2 * expected), 1e-6),
+    );
+  });
+
   testWidgets('settling neutralises every flight layer', (tester) async {
     final controller = await _pump(tester);
 
@@ -361,6 +401,220 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'preserves child State without remount across forward, settle, and reverse',
+    (tester) async {
+      final controller = AnimationController(
+        vsync: const TestVSync(),
+        duration: const Duration(milliseconds: 300),
+      );
+      addTearDown(controller.dispose);
+
+      var initCount = 0;
+      var disposeCount = 0;
+
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: PeekAnchorMorphTransition(
+            animation: controller,
+            secondaryAnimation: const AlwaysStoppedAnimation<double>(0),
+            originRect: _card,
+            destination: (_) => _slot,
+            poster: const ColoredBox(
+              key: Key('flyer'),
+              color: Color(0xFF33CC66),
+            ),
+            child: _StatefulSentinelPage(
+              onInit: () => initCount++,
+              onDispose: () => disposeCount++,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final stateBefore = tester.state(find.byType(_StatefulSentinelPage));
+
+      controller.forward();
+      await tester.pump(const Duration(milliseconds: 120));
+      await tester.pump(const Duration(milliseconds: 180));
+      await tester.pumpAndSettle();
+
+      controller.reverse();
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.pump(const Duration(milliseconds: 140));
+      await tester.pumpAndSettle();
+
+      expect(initCount, 1);
+      expect(disposeCount, 0);
+      expect(
+        tester.state(find.byType(_StatefulSentinelPage)),
+        same(stateBefore),
+      );
+    },
+  );
+
+  testWidgets(
+    'drops ClipRRect clipper once settled so hit-testing is unrestricted',
+    (tester) async {
+      final controller = AnimationController(
+        vsync: const TestVSync(),
+        duration: const Duration(milliseconds: 300),
+      );
+      addTearDown(controller.dispose);
+      var tapped = false;
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(size: Size(800, 600)),
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: PeekAnchorMorphTransition(
+              animation: controller,
+              secondaryAnimation: const AlwaysStoppedAnimation<double>(0),
+              originRect: _card,
+              destination: (_) => _slot,
+              poster: const ColoredBox(
+                key: Key('flyer'),
+                color: Color(0xFF33CC66),
+              ),
+              child: Stack(
+                children: [
+                  const ColoredBox(
+                    key: Key('page-bg'),
+                    color: Color(0xFF0B0E16),
+                  ),
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    width: 48,
+                    height: 48,
+                    child: GestureDetector(
+                      key: const Key('corner-target'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => tapped = true,
+                      child: const ColoredBox(color: Colors.transparent),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      controller.value = 1.0;
+      await tester.pump();
+
+      final clipWidget = tester.widget<ClipRRect>(
+        find
+            .ancestor(
+              of: find.byKey(const Key('page-bg')),
+              matching: find.byType(ClipRRect),
+            )
+            .first,
+      );
+      expect(clipWidget.clipBehavior, Clip.none);
+      expect(clipWidget.clipper, isNull);
+
+      await tester.tapAt(const Offset(16, 16));
+      await tester.pump();
+      expect(tapped, isTrue);
+    },
+  );
+
+  testWidgets(
+    'routeTransitionActive tracks active flights and clears on settle or dispose',
+    (tester) async {
+      expect(PeekSharedFlight.routeTransitionActive.value, isFalse);
+
+      final controller = await _pump(tester);
+      expect(PeekSharedFlight.routeTransitionActive.value, isFalse);
+
+      controller.forward();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(PeekSharedFlight.routeTransitionActive.value, isTrue);
+
+      await tester.pumpAndSettle();
+      expect(PeekSharedFlight.routeTransitionActive.value, isFalse);
+
+      controller.reverse();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(PeekSharedFlight.routeTransitionActive.value, isTrue);
+
+      // Unmounting mid-flight must still release the ref-count cleanly.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      expect(PeekSharedFlight.routeTransitionActive.value, isFalse);
+      controller.stop();
+    },
+  );
+
+  testWidgets('contentMotion ref-count nests and never leaks a blur pause', (
+    tester,
+  ) async {
+    addTearDown(PeekSharedFlight.resetContentMotionForTesting);
+
+    expect(PeekSharedFlight.contentMotionActive.value, isFalse);
+    expect(PeekSharedFlight.glassBlurPaused, isFalse);
+
+    PeekSharedFlight.beginContentMotion();
+    PeekSharedFlight.beginContentMotion();
+    expect(PeekSharedFlight.contentMotionActive.value, isTrue);
+    expect(PeekSharedFlight.glassBlurPaused, isTrue);
+
+    PeekSharedFlight.endContentMotion();
+    expect(
+      PeekSharedFlight.contentMotionActive.value,
+      isTrue,
+      reason: 'the other page of the switch is still animating',
+    );
+
+    PeekSharedFlight.endContentMotion();
+    expect(PeekSharedFlight.contentMotionActive.value, isFalse);
+    expect(PeekSharedFlight.glassBlurPaused, isFalse);
+
+    // A stray release must not drive the count negative.
+    PeekSharedFlight.endContentMotion();
+    PeekSharedFlight.beginContentMotion();
+    expect(PeekSharedFlight.contentMotionActive.value, isTrue);
+    PeekSharedFlight.endContentMotion();
+    expect(PeekSharedFlight.contentMotionActive.value, isFalse);
+
+    // A route flight pauses in-page glass through the same getter.
+    PeekSharedFlight.beginRouteTransition();
+    expect(PeekSharedFlight.glassBlurPaused, isTrue);
+    PeekSharedFlight.endRouteTransition();
+    expect(PeekSharedFlight.glassBlurPaused, isFalse);
+  });
+
+  testWidgets('transitionSource defaults to anchor-morph and is overridable', (
+    tester,
+  ) async {
+    expect(
+      PeekAnchorMorphTransition(
+        animation: const AlwaysStoppedAnimation<double>(1.0),
+        secondaryAnimation: kAlwaysDismissedAnimation,
+        originRect: Rect.zero,
+        destination: (size) => Offset.zero & size,
+        child: const SizedBox.shrink(),
+      ).transitionSource,
+      'anchor-morph',
+    );
+    expect(
+      PeekAnchorMorphTransition(
+        animation: const AlwaysStoppedAnimation<double>(1.0),
+        secondaryAnimation: kAlwaysDismissedAnimation,
+        originRect: Rect.zero,
+        destination: (size) => Offset.zero & size,
+        transitionSource: 'warmup',
+        child: const SizedBox.shrink(),
+      ).transitionSource,
+      'warmup',
+    );
+  });
 }
 
 Future<AnimationController> _pump(
@@ -420,12 +674,20 @@ Rect _paintedRect(WidgetTester tester) {
 }
 
 double? _pageOpacity(WidgetTester tester) {
+  // The page is no longer faded by a fractional `Opacity` (that forced a
+  // full-window saveLayer every frame). It is held at 0 or 1 and dimmed by the
+  // `page-veil` rect, so the effective opacity is recovered from the veil.
   final match = find.ancestor(
     of: find.byKey(const Key('page-bg')),
     matching: find.byType(Opacity),
   );
-  if (match.evaluate().isEmpty) return null;
-  return tester.widget<Opacity>(match.first).opacity;
+  if (match.evaluate().isNotEmpty &&
+      tester.widget<Opacity>(match.first).opacity <= 0.001) {
+    return 0.0;
+  }
+  final veil = find.byKey(const Key('page-veil'));
+  if (veil.evaluate().isEmpty) return 1.0;
+  return 1.0 - tester.widget<ColoredBox>(veil).color.a;
 }
 
 double? _slotOpacity(WidgetTester tester) {
@@ -465,5 +727,34 @@ class _FakePage extends StatelessWidget {
           ),
       ],
     );
+  }
+}
+
+class _StatefulSentinelPage extends StatefulWidget {
+  const _StatefulSentinelPage({required this.onInit, required this.onDispose});
+
+  final VoidCallback onInit;
+  final VoidCallback onDispose;
+
+  @override
+  State<_StatefulSentinelPage> createState() => _StatefulSentinelPageState();
+}
+
+class _StatefulSentinelPageState extends State<_StatefulSentinelPage> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onInit();
+  }
+
+  @override
+  void dispose() {
+    widget.onDispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return const ColoredBox(color: Color(0xFF0B0E16));
   }
 }

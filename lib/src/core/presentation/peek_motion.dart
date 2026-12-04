@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:embyplayer/src/core/diagnostics/interaction_trace_log.dart';
 import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/core/presentation/peek_anchor_transition.dart';
 import 'package:embyplayer/src/core/presentation/peek_cascading_sheet.dart';
@@ -512,48 +513,52 @@ class _PeekStaggeredGridItemState extends State<PeekStaggeredGridItem>
         MediaQuery.disableAnimationsOf(context)) {
       return widget.child;
     }
-    if (_settled) {
-      return RepaintBoundary(child: widget.child);
-    }
 
     return AnimatedBuilder(
       animation: _controller!,
       builder: (context, child) {
         final raw = _controller!.value;
-        if (raw >= 0.999) return child!;
-        if (raw <= 0.001) {
-          return Opacity(opacity: 0.0, child: IgnorePointer(child: child));
+        final settled = _settled || raw >= 0.999;
+        final hidden = !settled && raw <= 0.001;
+
+        final Matrix4 matrix;
+        final double opacity;
+        if (settled) {
+          matrix = Matrix4.identity();
+          opacity = 1.0;
+        } else if (hidden) {
+          matrix = Matrix4.identity();
+          opacity = 0.0;
+        } else {
+          final t = const Cubic(0.22, 1.22, 0.36, 1.0).transform(raw);
+          opacity = Curves.easeOutCubic.transform((raw * 2.4).clamp(0.0, 1.0));
+          final scale = 0.80 + (0.20 * t);
+          final offset = (1.0 - t) * (widget.horizontal ? 44.0 : 54.0);
+          final dx = widget.horizontal ? offset : 0.0;
+          final dy = widget.horizontal ? 0.0 : offset;
+          final tiltX = widget.horizontal
+              ? 0.0
+              : (1.0 - raw) * (1.0 - raw) * 0.14;
+
+          matrix = Matrix4.identity();
+          if (tiltX > 0.001) {
+            matrix.setEntry(3, 2, 0.0012);
+          }
+          matrix
+            ..translateByDouble(dx, dy, 0.0, 1.0)
+            ..scaleByDouble(scale, scale, 1.0, 1.0);
+          if (tiltX > 0.001) {
+            matrix.rotateX(tiltX);
+          }
         }
 
-        final t = const Cubic(0.22, 1.22, 0.36, 1.0).transform(raw);
-        final opacity = Curves.easeOutCubic.transform(
-          (raw * 2.4).clamp(0.0, 1.0),
-        );
-        final scale = 0.80 + (0.20 * t);
-        final offset = (1.0 - t) * (widget.horizontal ? 44.0 : 54.0);
-        final dx = widget.horizontal ? offset : 0.0;
-        final dy = widget.horizontal ? 0.0 : offset;
-        final tiltX = widget.horizontal
-            ? 0.0
-            : (1.0 - raw) * (1.0 - raw) * 0.14;
-
-        final matrix = Matrix4.identity();
-        if (tiltX > 0.001) {
-          matrix.setEntry(3, 2, 0.0012);
-        }
-        matrix
-          ..translateByDouble(dx, dy, 0.0, 1.0)
-          ..scaleByDouble(scale, scale, 1.0, 1.0);
-        if (tiltX > 0.001) {
-          matrix.rotateX(tiltX);
-        }
-
-        return Transform(
-          transform: matrix,
-          alignment: Alignment.bottomCenter,
-          child: opacity >= 0.999
-              ? child!
-              : Opacity(opacity: opacity, child: child),
+        return IgnorePointer(
+          ignoring: hidden,
+          child: Transform(
+            transform: matrix,
+            alignment: Alignment.bottomCenter,
+            child: Opacity(opacity: opacity, child: child),
+          ),
         );
       },
       child: RepaintBoundary(child: widget.child),
@@ -597,10 +602,16 @@ class _PeekIndexedTransitionStackState
   late int _previousIndex;
   int _direction = 1;
 
+  /// Destinations the stack has already shown. A first visit builds a page that
+  /// did not exist a frame ago, which is a different cost from re-showing one,
+  /// so the trace has to be able to tell them apart.
+  late final Set<int> _visited;
+
   @override
   void initState() {
     super.initState();
     _previousIndex = widget.index;
+    _visited = <int>{widget.index};
   }
 
   @override
@@ -609,6 +620,13 @@ class _PeekIndexedTransitionStackState
     if (widget.index != oldWidget.index) {
       _previousIndex = oldWidget.index;
       _direction = widget.index > _previousIndex ? 1 : -1;
+      final firstVisit = _visited.add(widget.index);
+      InteractionTraceLog.instance.record('tab_switch', {
+        'from': _previousIndex,
+        'to': widget.index,
+        'firstVisit': firstVisit,
+        'children': widget.children.length,
+      });
     }
   }
 
@@ -679,6 +697,21 @@ class _DestinationMotionLayerState extends State<_DestinationMotionLayer>
   int _activationEpoch = 0;
   int _enterToken = 0;
 
+  /// Whether this layer currently holds a [PeekSharedFlight.beginContentMotion]
+  /// reference. The whole page animates under an `Opacity` layer while it does,
+  /// so its glass panels stop paying for a backdrop blur they cannot show.
+  bool _contentMotionRegistered = false;
+
+  void _setContentMotion(bool active) {
+    if (active == _contentMotionRegistered) return;
+    _contentMotionRegistered = active;
+    if (active) {
+      PeekSharedFlight.beginContentMotion();
+    } else {
+      PeekSharedFlight.endContentMotion();
+    }
+  }
+
   /// Keeps the destination's element subtree (and its State) alive across the
   /// transition choreography: the builder re-parents this subtree between a
   /// bare fast path, an Opacity wrapper, and a veil Stack wrapper as the
@@ -699,6 +732,10 @@ class _DestinationMotionLayerState extends State<_DestinationMotionLayer>
   }
 
   void _handleStatusChanged(AnimationStatus status) {
+    if (status == AnimationStatus.completed ||
+        status == AnimationStatus.dismissed) {
+      _setContentMotion(false);
+    }
     if (status == AnimationStatus.dismissed && !widget.active && mounted) {
       setState(() => _offstage = true);
     }
@@ -715,6 +752,7 @@ class _DestinationMotionLayerState extends State<_DestinationMotionLayer>
     if (AppMotion.isTest || widget.enterDuration == Duration.zero) {
       _offstage = !widget.active;
       _controller.value = widget.active ? 1.0 : 0.0;
+      _setContentMotion(false);
       return;
     }
 
@@ -723,6 +761,7 @@ class _DestinationMotionLayerState extends State<_DestinationMotionLayer>
       _inactiveDx = widget.direction >= 0 ? 32.0 : -32.0;
       _inactiveScale = 0.97;
       _offstage = false;
+      _setContentMotion(true);
       final token = ++_enterToken;
       if (widget.enterDelay > Duration.zero) {
         // Stage-lit entrance: let the ambient wash shift first, then bring
@@ -739,12 +778,16 @@ class _DestinationMotionLayerState extends State<_DestinationMotionLayer>
       _enterToken++;
       _inactiveDx = widget.direction >= 0 ? -14.0 : 14.0;
       _inactiveScale = 0.985;
+      _setContentMotion(true);
       _controller.reverse(from: _controller.value.clamp(0.01, 1.0));
     }
   }
 
   @override
   void dispose() {
+    // Unmounting mid-flight must still release the ref-count cleanly, otherwise
+    // every later page would keep its blur paused.
+    _setContentMotion(false);
     _controller
       ..removeStatusListener(_handleStatusChanged)
       ..dispose();
@@ -857,7 +900,7 @@ void peekMotionTrace(String message) {
     File('${dir.path}\\motion_trace.log').writeAsStringSync(
       '${DateTime.now().toIso8601String()} $message\n',
       mode: FileMode.append,
-      flush: true,
+      flush: false,
     );
   } catch (_) {
     // Instrumentation must never break navigation.
@@ -881,54 +924,78 @@ class PeekSpatialPageRoute<T> extends PageRouteBuilder<T> {
   }) : super(
          pageBuilder: (context, animation, secondaryAnimation) =>
              builder(context),
-         transitionsBuilder: (context, animation, secondaryAnimation, child) {
-           if (AppMotion.isTest && !forceTransitionInTest) return child;
-
-           final anchor = originAlignment ?? PeekMotionOrigin.lastTapAlignment;
-           final resolvedOriginRect =
-               originRect ?? PeekMotionOrigin.lastTapRect;
-           final resolvedClipFractions =
-               originClipFractions ?? PeekMotionOrigin.lastTapClipFractions;
-
-           // A card is only allowed to fly when it is the same shape as the
-           // poster slot. Anything else has to change the frame's aspect, and
-           // `BoxFit.cover` answers that by cropping the artwork for the whole
-           // flight — then the crop has to disappear at the end, which reads as
-           // the poster snapping into place. Those origins keep the zoom.
-           final canAnchorMorph =
-               _transitionStyle == 'anchor' && resolvedOriginRect != null;
-
-           final double aspect = resolvedOriginRect == null
-               ? -1
-               : aspectOf(resolvedOriginRect);
-           peekMotionTrace(
-             'route anchor=$canAnchorMorph style=$_transitionStyle '
-             'origin=$resolvedOriginRect aspect=${aspect.toStringAsFixed(3)} '
-             'dest=${destination != null}',
-           );
-           if (canAnchorMorph) {
-             return PeekAnchorMorphTransition(
-               animation: animation,
-               secondaryAnimation: secondaryAnimation,
-               originRect: resolvedOriginRect,
-               originClipFractions: resolvedClipFractions,
-               originCardToken:
-                   originCardToken ?? PeekMotionOrigin.lastTapCardToken,
-               destination: destination ?? (s) => Offset.zero & s,
-               poster: sharedPoster,
-               source: sourceArtwork,
-               child: child,
-             );
-           }
-
-           return PeekSpatialTransition(
-             animation: animation,
-             secondaryAnimation: secondaryAnimation,
-             originAlignment: anchor,
-             child: child,
-           );
-         },
+         transitionsBuilder: _createTransitionsBuilder(
+           originAlignment: originAlignment,
+           originRect: originRect,
+           originClipFractions: originClipFractions,
+           originCardToken: originCardToken,
+           destination: destination,
+           sharedPoster: sharedPoster,
+           sourceArtwork: sourceArtwork,
+           forceTransitionInTest: forceTransitionInTest,
+         ),
        );
+
+  static RouteTransitionsBuilder _createTransitionsBuilder({
+    required Alignment? originAlignment,
+    required Rect? originRect,
+    required EdgeInsets? originClipFractions,
+    required Object? originCardToken,
+    required Rect Function(Size screen)? destination,
+    required Widget? sharedPoster,
+    required Widget? sourceArtwork,
+    required bool forceTransitionInTest,
+  }) {
+    var didLogRoute = false;
+    return (context, animation, secondaryAnimation, child) {
+      if (AppMotion.isTest && !forceTransitionInTest) return child;
+
+      final anchor = originAlignment ?? PeekMotionOrigin.lastTapAlignment;
+      final resolvedOriginRect = originRect ?? PeekMotionOrigin.lastTapRect;
+      final resolvedClipFractions =
+          originClipFractions ?? PeekMotionOrigin.lastTapClipFractions;
+
+      // A card is only allowed to fly when it is the same shape as the
+      // poster slot. Anything else has to change the frame's aspect, and
+      // `BoxFit.cover` answers that by cropping the artwork for the whole
+      // flight — then the crop has to disappear at the end, which reads as
+      // the poster snapping into place. Those origins keep the zoom.
+      final canAnchorMorph =
+          _transitionStyle == 'anchor' && resolvedOriginRect != null;
+
+      if (!didLogRoute) {
+        didLogRoute = true;
+        final double aspect = resolvedOriginRect == null
+            ? -1
+            : aspectOf(resolvedOriginRect);
+        peekMotionTrace(
+          'route anchor=$canAnchorMorph style=$_transitionStyle '
+          'origin=$resolvedOriginRect aspect=${aspect.toStringAsFixed(3)} '
+          'dest=${destination != null}',
+        );
+      }
+      if (canAnchorMorph) {
+        return PeekAnchorMorphTransition(
+          animation: animation,
+          secondaryAnimation: secondaryAnimation,
+          originRect: resolvedOriginRect,
+          originClipFractions: resolvedClipFractions,
+          originCardToken: originCardToken ?? PeekMotionOrigin.lastTapCardToken,
+          destination: destination ?? (s) => Offset.zero & s,
+          poster: sharedPoster,
+          source: sourceArtwork,
+          child: child,
+        );
+      }
+
+      return PeekSpatialTransition(
+        animation: animation,
+        secondaryAnimation: secondaryAnimation,
+        originAlignment: anchor,
+        child: child,
+      );
+    };
+  }
 }
 
 /// `--dart-define=PEEK_ROUTE=zoom` restores the previous scale-based transition,
@@ -970,9 +1037,13 @@ class _PeekSpatialTransitionState extends State<PeekSpatialTransition> {
   static const double startRadius = 16;
   static const double clipSettle = 0.45;
 
+  bool _transitionActive = false;
+
   @override
   void initState() {
     super.initState();
+    widget.animation.addStatusListener(_syncTransitionStatus);
+    _syncTransitionStatus(widget.animation.status);
 
     _enterCurved = CurvedAnimation(
       parent: widget.animation,
@@ -1011,8 +1082,36 @@ class _PeekSpatialTransitionState extends State<PeekSpatialTransition> {
     ).animate(_secCurved);
   }
 
+  void _syncTransitionStatus(AnimationStatus status) {
+    _setTransitionActive(
+      status == AnimationStatus.forward || status == AnimationStatus.reverse,
+    );
+  }
+
+  void _setTransitionActive(bool active) {
+    if (_transitionActive == active) return;
+    _transitionActive = active;
+    if (active) {
+      PeekSharedFlight.beginRouteTransition(source: 'spatial');
+    } else {
+      PeekSharedFlight.endRouteTransition();
+    }
+  }
+
+  @override
+  void didUpdateWidget(PeekSpatialTransition oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animation != widget.animation) {
+      oldWidget.animation.removeStatusListener(_syncTransitionStatus);
+      widget.animation.addStatusListener(_syncTransitionStatus);
+      _syncTransitionStatus(widget.animation.status);
+    }
+  }
+
   @override
   void dispose() {
+    widget.animation.removeStatusListener(_syncTransitionStatus);
+    _setTransitionActive(false);
     _enterCurved.dispose();
     _fadeCurved.dispose();
     _secCurved.dispose();

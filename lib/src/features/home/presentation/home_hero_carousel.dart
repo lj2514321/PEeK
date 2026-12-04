@@ -113,7 +113,8 @@ class VisionSpatialAmbientBackdrop extends StatelessWidget {
   }
 }
 
-/// VisionOS Liquid Glass Surface container with specular highlight rim.
+/// VisionOS Liquid Glass Surface container with optical vibrancy refraction,
+/// curved upper meniscus sheen, and directional Fresnel specular rim.
 class VisionLiquidGlassPanel extends StatelessWidget {
   const VisionLiquidGlassPanel({
     super.key,
@@ -125,6 +126,9 @@ class VisionLiquidGlassPanel extends StatelessWidget {
     this.bottomAlpha = 0.06,
     this.borderAlpha = 0.34,
     this.hasBackdropBlur = true,
+    this.tint,
+    this.accentColor,
+    this.pauseBlurDuringTransition = true,
   });
 
   final Widget child;
@@ -135,50 +139,48 @@ class VisionLiquidGlassPanel extends StatelessWidget {
   final double bottomAlpha;
   final double borderAlpha;
   final bool hasBackdropBlur;
+  final Color? tint;
+  final Color? accentColor;
+  final bool pauseBlurDuringTransition;
 
   @override
   Widget build(BuildContext context) {
     final borderRadius = BorderRadius.circular(radius);
-    return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Colors.white.withValues(alpha: topAlpha),
-            Colors.white.withValues(alpha: bottomAlpha),
-          ],
-        ),
-        borderRadius: borderRadius,
-        border: Border.all(
-          color: Colors.white.withValues(alpha: borderAlpha),
-          width: 1.2,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.38),
-            blurRadius: 42,
-            offset: const Offset(0, 18),
-          ),
-          BoxShadow(
-            color: Colors.white.withValues(alpha: 0.06),
-            blurRadius: 1,
-            spreadRadius: 0,
-          ),
-        ],
-      ),
+    return LiquidGlassShadow(
+      radius: radius,
+      elevated: true,
       child: ClipRRect(
         borderRadius: borderRadius,
         child: Stack(
           children: [
             if (hasBackdropBlur && blur > 0)
               Positioned.fill(
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-                  child: const SizedBox.expand(),
+                child: PeekGlassBlurGate(
+                  filter: AppGlass.liquidFilter(blur),
+                  pause: pauseBlurDuringTransition,
                 ),
               ),
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: borderRadius,
+                  gradient: AppGlass.liquidMeniscusGradient(
+                    tint: tint ?? AppColors.canvas.withValues(alpha: 0.14),
+                    elevated: true,
+                    topSheenOpacity: topAlpha,
+                    bottomSheenOpacity: bottomAlpha,
+                  ),
+                ),
+              ),
+            ),
             Padding(padding: padding ?? EdgeInsets.zero, child: child),
+            Positioned.fill(
+              child: LiquidGlassRim(
+                radius: radius,
+                intensity: (borderAlpha / 0.32).clamp(0.45, 1.2),
+                accentColor: accentColor,
+              ),
+            ),
           ],
         ),
       ),

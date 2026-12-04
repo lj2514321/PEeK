@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:embyplayer/src/core/presentation/ambient_palette.dart';
 import 'package:embyplayer/src/core/presentation/app_theme.dart';
+import 'package:embyplayer/src/core/presentation/peek_anchor_transition.dart';
 import 'package:embyplayer/src/core/presentation/peek_media_image.dart';
 import 'package:flutter/material.dart';
 
@@ -78,6 +79,126 @@ abstract final class AppGlass {
   static const double blurPanel = 24;
   static const double blurImmersive = 38;
 
+  /// Rec.709 optical vibrancy matrix (1.35x chromatic saturation + +14 clarity
+  /// lift) so refracted backdrop colors and highlights bloom cleanly through
+  /// Liquid Glass instead of turning muddy or black.
+  static const List<double> _liquidVibrancyMatrix = <double>[
+    1.2756,
+    -0.2503,
+    -0.0253,
+    0,
+    14,
+    -0.0744,
+    1.0997,
+    -0.0253,
+    0,
+    14,
+    -0.0744,
+    -0.2503,
+    1.3247,
+    0,
+    14,
+    0,
+    0,
+    0,
+    1,
+    0,
+  ];
+
+  /// Composes tuned optical Gaussian refraction with chromatic vibrancy so
+  /// underlying highlights melt through the glass instead of being erased.
+  static ImageFilter liquidFilter(double blur) {
+    final sigma = (blur * 0.48).clamp(8.0, 18.0);
+    return ImageFilter.compose(
+      outer: const ColorFilter.matrix(_liquidVibrancyMatrix),
+      inner: ImageFilter.blur(
+        sigmaX: sigma,
+        sigmaY: sigma,
+        tileMode: TileMode.clamp,
+      ),
+    );
+  }
+
+  /// Vertical curved meniscus sheen layered over an ultra-sheer optical tint.
+  ///
+  /// Keeps the middle glass body crystal clear while catching a crisp top
+  /// specular crown and subtle lower caustic bounce.
+  static LinearGradient liquidMeniscusGradient({
+    Color? tint,
+    bool elevated = false,
+    bool selected = false,
+    double intensity = 1.0,
+    double? topSheenOpacity,
+    double? bottomSheenOpacity,
+  }) {
+    final baseTint =
+        tint ??
+        AppColors.canvas.withValues(
+          alpha: selected ? 0.10 : (elevated ? 0.14 : 0.10),
+        );
+    final top =
+        (topSheenOpacity ?? (selected ? 0.32 : (elevated ? 0.25 : 0.19))) *
+        intensity;
+    final upper = (selected ? 0.12 : 0.09) * intensity;
+    final core = (selected ? 0.07 : 0.04) * intensity;
+    final lower = (selected ? 0.08 : 0.06) * intensity;
+    final caustic =
+        (bottomSheenOpacity ?? (selected ? 0.18 : (elevated ? 0.15 : 0.11))) *
+        intensity;
+    Color layer(double alpha) => Color.alphaBlend(
+      Colors.white.withValues(alpha: alpha.clamp(0.0, 1.0)),
+      baseTint,
+    );
+    return LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      stops: const [0.0, 0.18, 0.50, 0.86, 1.0],
+      colors: [
+        layer(top),
+        layer(upper),
+        layer(core),
+        layer(lower),
+        layer(caustic),
+      ],
+    );
+  }
+
+  /// Outer-only contact + floating drop shadows so BoxDecoration surfaces do
+  /// not paint dark shadow fill across their own glass interiors.
+  static List<BoxShadow> liquidShadows({
+    bool elevated = true,
+    bool selected = false,
+    Color? glowColor,
+  }) {
+    return [
+      if (glowColor != null)
+        BoxShadow(
+          color: glowColor,
+          blurRadius: 28,
+          spreadRadius: 0,
+          blurStyle: BlurStyle.outer,
+        )
+      else if (selected)
+        BoxShadow(
+          color: AppColors.spotlight.withValues(alpha: 0.16),
+          blurRadius: 18,
+          blurStyle: BlurStyle.outer,
+        ),
+      BoxShadow(
+        color: Colors.black.withValues(alpha: elevated ? 0.34 : 0.20),
+        blurRadius: elevated ? 12 : 10,
+        offset: const Offset(0, 4),
+        blurStyle: BlurStyle.outer,
+      ),
+      BoxShadow(
+        color: Colors.black.withValues(alpha: elevated ? 0.42 : 0.24),
+        blurRadius: elevated ? 34 : 22,
+        offset: Offset(0, elevated ? 16 : 10),
+        blurStyle: BlurStyle.outer,
+      ),
+    ];
+  }
+
   /// Convenience factory for a GlassSurface widget
   static Widget surface({
     Key? key,
@@ -109,37 +230,22 @@ abstract final class AppGlass {
     bool elevated = false,
     bool selected = false,
   }) {
-    final topAlpha = selected ? 0.28 : (elevated ? 0.18 : 0.14);
-    final bottomAlpha = selected ? 0.14 : (elevated ? 0.07 : 0.05);
-    final borderAlpha = selected ? 0.52 : (elevated ? 0.34 : 0.26);
+    final borderAlpha = selected ? 0.58 : (elevated ? 0.34 : 0.24);
+    final borderColor = selected ? AppColors.spotlight : Colors.white;
 
     return BoxDecoration(
-      color: tint ?? Colors.white.withValues(alpha: bottomAlpha),
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          Colors.white.withValues(alpha: topAlpha),
-          Colors.white.withValues(alpha: bottomAlpha),
-        ],
+      gradient: liquidMeniscusGradient(
+        tint:
+            tint ?? AppColors.canvas.withValues(alpha: elevated ? 0.28 : 0.22),
+        elevated: elevated,
+        selected: selected,
       ),
       borderRadius: BorderRadius.circular(radius),
       border: Border.all(
-        color: Colors.white.withValues(alpha: borderAlpha),
-        width: 1.2,
+        color: borderColor.withValues(alpha: borderAlpha),
+        width: 1.15,
       ),
-      boxShadow: [
-        BoxShadow(
-          color: Colors.black.withValues(alpha: elevated ? 0.36 : 0.22),
-          blurRadius: elevated ? 40 : 24,
-          offset: Offset(0, elevated ? 16 : 10),
-        ),
-        if (selected)
-          BoxShadow(
-            color: Colors.white.withValues(alpha: 0.14),
-            blurRadius: 24,
-          ),
-      ],
+      boxShadow: liquidShadows(elevated: elevated, selected: selected),
     );
   }
 
@@ -152,32 +258,241 @@ abstract final class AppGlass {
     double topSheenOpacity = 0.18,
     double bottomSheenOpacity = 0.06,
   }) {
-    final glow = glowColor ?? Colors.white.withValues(alpha: 0.08);
     return BoxDecoration(
-      color: tint ?? Colors.white.withValues(alpha: 0.08),
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          Colors.white.withValues(alpha: topSheenOpacity),
-          Colors.white.withValues(alpha: bottomSheenOpacity),
-        ],
+      gradient: liquidMeniscusGradient(
+        tint:
+            tint ?? AppColors.canvas.withValues(alpha: elevated ? 0.28 : 0.22),
+        elevated: elevated,
+        topSheenOpacity: topSheenOpacity,
+        bottomSheenOpacity: bottomSheenOpacity,
       ),
       borderRadius: BorderRadius.circular(radius),
       border: Border.all(
         color: Colors.white.withValues(alpha: borderOpacity),
-        width: 1.2,
+        width: 1.15,
       ),
-      boxShadow: [
-        BoxShadow(color: glow, blurRadius: 32, spreadRadius: 0),
-        BoxShadow(
-          color: Colors.black.withValues(alpha: elevated ? 0.42 : 0.26),
-          blurRadius: elevated ? 42 : 24,
-          offset: Offset(0, elevated ? 18 : 10),
-        ),
-      ],
+      boxShadow: liquidShadows(elevated: elevated, glowColor: glowColor),
     );
   }
+}
+
+/// Paints shifted contact + floating drop shadows strictly OUTSIDE the glass
+/// silhouette using an even-odd clip path, ensuring zero dark shadow pixels
+/// bleed behind `BackdropFilter`.
+class LiquidGlassShadow extends StatelessWidget {
+  const LiquidGlassShadow({
+    super.key,
+    required this.child,
+    this.radius = AppRadius.value,
+    this.borderRadius,
+    this.elevated = true,
+    this.selected = false,
+    this.glowColor,
+    this.intensity = 1.0,
+  });
+
+  final Widget child;
+  final double radius;
+  final BorderRadius? borderRadius;
+  final bool elevated;
+  final bool selected;
+  final Color? glowColor;
+  final double intensity;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      painter: _LiquidGlassOuterShadowPainter(
+        borderRadius: borderRadius ?? BorderRadius.circular(radius),
+        elevated: elevated,
+        selected: selected,
+        glowColor: glowColor,
+        intensity: intensity,
+      ),
+      child: child,
+    );
+  }
+}
+
+class _LiquidGlassOuterShadowPainter extends CustomPainter {
+  const _LiquidGlassOuterShadowPainter({
+    required this.borderRadius,
+    required this.elevated,
+    required this.selected,
+    required this.glowColor,
+    required this.intensity,
+  });
+
+  final BorderRadius borderRadius;
+  final bool elevated;
+  final bool selected;
+  final Color? glowColor;
+  final double intensity;
+
+  static double _sigma(double blurRadius) => blurRadius * 0.57735 + 0.5;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (intensity <= 0.005 || size.width <= 4 || size.height <= 4) return;
+    final outerBounds = Offset.zero & size;
+    final rrect = borderRadius.resolve(TextDirection.ltr).toRRect(outerBounds);
+
+    final clipPath = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(outerBounds.inflate(80))
+      ..addRRect(rrect);
+
+    canvas.save();
+    canvas.clipPath(clipPath);
+
+    void drawShadow(Color color, double blurRadius, Offset offset) {
+      final paint = Paint()
+        ..color = color
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, _sigma(blurRadius));
+      canvas.drawRRect(rrect.shift(offset), paint);
+    }
+
+    if (glowColor != null) {
+      drawShadow(
+        glowColor!.withValues(
+          alpha: (glowColor!.a * intensity).clamp(0.0, 1.0),
+        ),
+        28,
+        Offset.zero,
+      );
+    } else if (selected) {
+      drawShadow(
+        AppColors.spotlight.withValues(
+          alpha: (0.16 * intensity).clamp(0.0, 1.0),
+        ),
+        18,
+        Offset.zero,
+      );
+    }
+
+    drawShadow(
+      Colors.black.withValues(
+        alpha: ((elevated ? 0.34 : 0.20) * intensity).clamp(0.0, 1.0),
+      ),
+      elevated ? 12 : 10,
+      const Offset(0, 4),
+    );
+    drawShadow(
+      Colors.black.withValues(
+        alpha: ((elevated ? 0.42 : 0.24) * intensity).clamp(0.0, 1.0),
+      ),
+      elevated ? 34 : 22,
+      Offset(0, elevated ? 16 : 10),
+    );
+
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _LiquidGlassOuterShadowPainter oldDelegate) =>
+      oldDelegate.borderRadius != borderRadius ||
+      oldDelegate.elevated != elevated ||
+      oldDelegate.selected != selected ||
+      oldDelegate.glowColor != glowColor ||
+      oldDelegate.intensity != intensity;
+}
+
+/// Directional Fresnel specular rim + subtle inner liquid-bevel overlay.
+class LiquidGlassRim extends StatelessWidget {
+  const LiquidGlassRim({
+    super.key,
+    this.radius = AppRadius.value,
+    this.borderRadius,
+    this.intensity = 1.0,
+    this.accentColor,
+  });
+
+  final double radius;
+  final BorderRadius? borderRadius;
+  final double intensity;
+  final Color? accentColor;
+
+  @override
+  Widget build(BuildContext context) {
+    if (intensity <= 0.005) {
+      return const SizedBox.shrink();
+    }
+    return IgnorePointer(
+      child: CustomPaint(
+        painter: _LiquidGlassRimPainter(
+          borderRadius: borderRadius ?? BorderRadius.circular(radius),
+          intensity: intensity,
+          accentColor: accentColor,
+        ),
+      ),
+    );
+  }
+}
+
+class _LiquidGlassRimPainter extends CustomPainter {
+  const _LiquidGlassRimPainter({
+    required this.borderRadius,
+    required this.intensity,
+    required this.accentColor,
+  });
+
+  final BorderRadius borderRadius;
+  final double intensity;
+  final Color? accentColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 4 || size.height <= 4 || intensity <= 0.005) return;
+    final resolved = borderRadius.resolve(TextDirection.ltr);
+    final outerBounds = Offset.zero & size;
+    final causticColor = accentColor == null
+        ? Colors.white
+        : Color.lerp(Colors.white, accentColor, 0.45)!;
+
+    // 1. Directional Fresnel specular rim (1.25px).
+    final outerRRect = resolved.toRRect(outerBounds).deflate(0.625);
+    final outerRect = outerRRect.outerRect;
+    final outerPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.25
+      ..shader = LinearGradient(
+        begin: const Alignment(-0.9, -1.0),
+        end: const Alignment(0.9, 1.0),
+        stops: const [0.0, 0.28, 0.62, 0.85, 1.0],
+        colors: [
+          Colors.white.withValues(alpha: (0.62 * intensity).clamp(0.0, 1.0)),
+          Colors.white.withValues(alpha: (0.14 * intensity).clamp(0.0, 1.0)),
+          Colors.white.withValues(alpha: (0.06 * intensity).clamp(0.0, 1.0)),
+          causticColor.withValues(alpha: (0.16 * intensity).clamp(0.0, 1.0)),
+          causticColor.withValues(alpha: (0.34 * intensity).clamp(0.0, 1.0)),
+        ],
+      ).createShader(outerRect);
+    canvas.drawRRect(outerRRect, outerPaint);
+
+    // 2. Inset upper optical bevel (0.85px).
+    final innerRRect = resolved.toRRect(outerBounds).deflate(1.2);
+    final innerRect = innerRRect.outerRect;
+    final innerPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.85
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        stops: const [0.0, 0.38, 1.0],
+        colors: [
+          Colors.white.withValues(alpha: (0.22 * intensity).clamp(0.0, 1.0)),
+          Colors.transparent,
+          Colors.transparent,
+        ],
+      ).createShader(innerRect);
+    canvas.drawRRect(innerRRect, innerPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _LiquidGlassRimPainter oldDelegate) =>
+      oldDelegate.borderRadius != borderRadius ||
+      oldDelegate.intensity != intensity ||
+      oldDelegate.accentColor != accentColor;
 }
 
 /// VisionOS Ambient Glow Container for posters and hero cards.
@@ -277,7 +592,46 @@ class _PosterAmbientGlowState extends State<PosterAmbientGlow> {
   }
 }
 
-/// VisionOS Floating Glass Capsule Island bar.
+/// A glass panel's optical backdrop, dropped for the frames in which it cannot
+/// be seen.
+///
+/// A page that is animating as a whole — a tab switch under an `Opacity` layer,
+/// or a route flight inside the anchor-morph's clipped/scaled layer — only lets
+/// its backdrop filters sample the content already painted in that layer, which
+/// is the page's own transparent canvas. The gaussian and its colour matrix are
+/// then paid for on every frame and never reach the screen (the refraction
+/// already disappears today, which is why the fade boundary is invisible).
+/// [PeekSharedFlight.glassBlurPaused] is exactly that condition, so the filter
+/// is skipped while it holds and the panel keeps its tint, sheen and rim.
+///
+/// Chrome outside the layer (top bar, rail, window controls) is not built
+/// through this gate: it must keep refracting during a tab switch.
+class PeekGlassBlurGate extends StatelessWidget {
+  const PeekGlassBlurGate({super.key, required this.filter, this.pause = true});
+
+  final ImageFilter filter;
+
+  /// When false the filter is always built, which is what an explicit
+  /// `pauseBlurDuringTransition: false` asks for.
+  final bool pause;
+
+  @override
+  Widget build(BuildContext context) {
+    final backdrop = BackdropFilter(
+      filter: filter,
+      child: const SizedBox.expand(),
+    );
+    if (!pause) return backdrop;
+    return AnimatedBuilder(
+      animation: PeekSharedFlight.glassBlurSignals,
+      builder: (context, child) =>
+          PeekSharedFlight.glassBlurPaused ? const SizedBox.shrink() : child!,
+      child: backdrop,
+    );
+  }
+}
+
+/// VisionOS Floating Liquid Glass Capsule Island bar.
 class VisionGlassCapsuleIsland extends StatelessWidget {
   const VisionGlassCapsuleIsland({
     super.key,
@@ -285,40 +639,66 @@ class VisionGlassCapsuleIsland extends StatelessWidget {
     this.padding,
     this.margin,
     this.radius = AppRadius.value,
+    this.blur = AppGlass.blurImmersive,
+    this.enableBlur = true,
+    this.pauseBlurDuringTransition = true,
+    this.tint,
+    this.rimIntensity = 1.0,
   });
 
   final Widget child;
   final EdgeInsetsGeometry? padding;
   final EdgeInsetsGeometry? margin;
   final double radius;
+  final double blur;
+  final bool enableBlur;
+  final bool pauseBlurDuringTransition;
+  final Color? tint;
+  final double rimIntensity;
 
   @override
   Widget build(BuildContext context) {
     final borderRadius = BorderRadius.circular(radius);
-    return Container(
-      margin:
+    return Padding(
+      padding:
           margin ?? const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-      decoration: AppGlass.visionOSDecoration(radius: radius, elevated: true),
-      child: ClipRRect(
-        borderRadius: borderRadius,
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: BackdropFilter(
-                filter: ImageFilter.blur(
-                  sigmaX: AppGlass.blurImmersive,
-                  sigmaY: AppGlass.blurImmersive,
+      child: LiquidGlassShadow(
+        radius: radius,
+        elevated: true,
+        child: ClipRRect(
+          borderRadius: borderRadius,
+          child: Stack(
+            children: [
+              if (enableBlur && blur > 0)
+                Positioned.fill(
+                  child: PeekGlassBlurGate(
+                    filter: AppGlass.liquidFilter(blur),
+                    pause: pauseBlurDuringTransition,
+                  ),
                 ),
-                child: const SizedBox.expand(),
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: borderRadius,
+                    gradient: AppGlass.liquidMeniscusGradient(
+                      tint: tint,
+                      elevated: true,
+                      intensity: rimIntensity,
+                    ),
+                  ),
+                ),
               ),
-            ),
-            Padding(
-              padding:
-                  padding ??
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: child,
-            ),
-          ],
+              Padding(
+                padding:
+                    padding ??
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: child,
+              ),
+              Positioned.fill(
+                child: LiquidGlassRim(radius: radius, intensity: rimIntensity),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -393,6 +773,7 @@ class GlassSurface extends StatelessWidget {
     this.elevated = false,
     this.selected = false,
     this.clipBehavior = Clip.antiAlias,
+    this.pauseBlurDuringTransition = true,
   });
 
   final Widget child;
@@ -403,34 +784,49 @@ class GlassSurface extends StatelessWidget {
   final bool elevated;
   final bool selected;
   final Clip clipBehavior;
+  final bool pauseBlurDuringTransition;
 
   @override
   Widget build(BuildContext context) {
     final borderRadius = BorderRadius.circular(radius);
     final content = Padding(padding: padding ?? EdgeInsets.zero, child: child);
-    return DecoratedBox(
-      decoration: AppGlass.decoration(
-        radius: radius,
-        tint: tint,
-        elevated: elevated,
-        selected: selected,
-      ),
+    return LiquidGlassShadow(
+      radius: radius,
+      elevated: elevated,
+      selected: selected,
       child: ClipRRect(
         borderRadius: borderRadius,
         clipBehavior: clipBehavior,
-        child: blur <= 0
-            ? content
-            : Stack(
-                children: [
-                  Positioned.fill(
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-                      child: const SizedBox.expand(),
-                    ),
-                  ),
-                  content,
-                ],
+        child: Stack(
+          children: [
+            if (blur > 0)
+              Positioned.fill(
+                child: PeekGlassBlurGate(
+                  filter: AppGlass.liquidFilter(blur),
+                  pause: pauseBlurDuringTransition,
+                ),
               ),
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: borderRadius,
+                  gradient: AppGlass.liquidMeniscusGradient(
+                    tint: tint,
+                    elevated: elevated,
+                    selected: selected,
+                  ),
+                ),
+              ),
+            ),
+            content,
+            Positioned.fill(
+              child: LiquidGlassRim(
+                radius: radius,
+                accentColor: selected ? AppColors.spotlight : null,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -468,6 +864,7 @@ class GlassSheet extends StatelessWidget {
             color: Colors.black.withValues(alpha: 0.45),
             blurRadius: 32,
             offset: isTopOnly ? const Offset(0, -8) : const Offset(0, 16),
+            blurStyle: BlurStyle.outer,
           ),
         ],
       ),
@@ -478,7 +875,7 @@ class GlassSheet extends StatelessWidget {
             if (blur > 0)
               Positioned.fill(
                 child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+                  filter: AppGlass.liquidFilter(blur),
                   child: const SizedBox.expand(),
                 ),
               ),
@@ -488,7 +885,7 @@ class GlassSheet extends StatelessWidget {
                   color:
                       tint ??
                       AppColors.searchPanelSurface.withValues(
-                        alpha: 0xC7 / 255,
+                        alpha: 0x78 / 255,
                       ),
                   borderRadius: isTopOnly ? null : effectiveRadius,
                   border: isTopOnly
@@ -500,12 +897,31 @@ class GlassSheet extends StatelessWidget {
                 ),
               ),
             ),
+            Positioned.fill(
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: const [0.0, 0.18, 0.52, 1.0],
+                      colors: [
+                        Colors.white.withValues(alpha: 0.22),
+                        Colors.white.withValues(alpha: 0.06),
+                        Colors.white.withValues(alpha: 0.02),
+                        Colors.white.withValues(alpha: 0.08),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
             if (isTopOnly)
               Positioned.fill(
                 child: CustomPaint(
                   painter: _GlassTopRimPainter(
                     radius: radius,
-                    color: Colors.white.withValues(alpha: 0.32),
+                    color: Colors.white.withValues(alpha: 0.52),
                     strokeWidth: 1.2,
                   ),
                 ),
@@ -531,10 +947,20 @@ class _GlassTopRimPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    final bounds = Offset.zero & size;
     final paint = Paint()
-      ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth;
+      ..strokeWidth = strokeWidth
+      ..shader = LinearGradient(
+        begin: Alignment.centerLeft,
+        end: Alignment.centerRight,
+        stops: const [0.0, 0.5, 1.0],
+        colors: [
+          color.withValues(alpha: 0.18),
+          color,
+          color.withValues(alpha: 0.18),
+        ],
+      ).createShader(bounds);
 
     final halfStroke = strokeWidth / 2;
     final r = (radius - halfStroke).clamp(0.0, size.width / 2);
@@ -625,87 +1051,72 @@ class _AmbientBackdropState extends State<AmbientBackdrop> {
           }
           final colors = palette?.gradient ?? _ambientThemes[themeIndex];
 
+          final animDuration = AppMotion.responsive(
+            context,
+            const Duration(milliseconds: 420),
+          );
+          const animCurve = Cubic(0.16, 1.0, 0.3, 1.0);
+
           return Stack(
             fit: StackFit.expand,
             children: [
-              // Cached static RepaintBoundary for spatial ambient backdrop & frost veil
-              // Only re-rasterizes when SpatialAmbientState transitions, eliminating idle GPU blur thrashing
+              // Cached static RepaintBoundary for spatial ambient backdrop & frost veil.
+              // Gradient colors smoothly animate without re-triggering a second full-window
+              // Gaussian blur crossfade when palette extraction completes.
               Positioned.fill(
                 child: IgnorePointer(
                   child: RepaintBoundary(
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        AnimatedSwitcher(
-                          duration: AppMotion.responsive(
-                            context,
-                            const Duration(milliseconds: 420),
-                          ),
-                          switchInCurve: const Cubic(0.16, 1.0, 0.3, 1.0),
-                          switchOutCurve: Curves.easeInCubic,
-                          child: RepaintBoundary(
-                            key: ValueKey(
-                              'global-ambient-${ambient.itemId ?? 'default'}-${ambient.paletteSeed}-${palette != null}',
+                        AnimatedContainer(
+                          duration: animDuration,
+                          curve: animCurve,
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: colors,
+                              stops: const [0.0, 0.52, 1.0],
                             ),
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      begin: Alignment.topLeft,
-                                      end: Alignment.bottomRight,
-                                      colors: colors,
-                                      stops: const [0.0, 0.52, 1.0],
-                                    ),
+                          ),
+                        ),
+                        AnimatedSwitcher(
+                          duration: animDuration,
+                          switchInCurve: animCurve,
+                          switchOutCurve: Curves.easeInCubic,
+                          child: ambient.imageUri == null
+                              ? const SizedBox.shrink(
+                                  key: ValueKey('global-ambient-art-none'),
+                                )
+                              : _BlurredAmbientArtwork(
+                                  key: ValueKey(
+                                    'global-ambient-art-${ambient.imageUri}',
                                   ),
+                                  uri: ambient.imageUri!,
+                                  headers: ambient.imageHeaders,
                                 ),
-                                if (ambient.imageUri != null)
-                                  Transform.scale(
-                                    scale: 1.14,
-                                    child: ImageFiltered(
-                                      imageFilter: ImageFilter.blur(
-                                        sigmaX: 42,
-                                        sigmaY: 42,
-                                        tileMode: TileMode.mirror,
-                                      ),
-                                      child: Opacity(
-                                        opacity: 0.52,
-                                        child: PeekMediaImage(
-                                          uri: ambient.imageUri,
-                                          headers: ambient.imageHeaders,
-                                          kind: PeekMediaImageKind.backdrop,
-                                          memCacheWidth: 256,
-                                          fit: BoxFit.cover,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    gradient: RadialGradient(
-                                      center: const Alignment(-0.38, -0.48),
-                                      radius: 1.15,
-                                      colors: [
-                                        colors.first.withValues(alpha: 0.55),
-                                        Colors.transparent,
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                const DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    gradient: RadialGradient(
-                                      center: Alignment(0.58, 0.44),
-                                      radius: 1.05,
-                                      colors: [
-                                        Color(0x4438BDF8),
-                                        Colors.transparent,
-                                      ],
-                                    ),
-                                  ),
-                                ),
+                        ),
+                        AnimatedContainer(
+                          duration: animDuration,
+                          curve: animCurve,
+                          decoration: BoxDecoration(
+                            gradient: RadialGradient(
+                              center: const Alignment(-0.38, -0.48),
+                              radius: 1.15,
+                              colors: [
+                                colors.first.withValues(alpha: 0.55),
+                                Colors.transparent,
                               ],
+                            ),
+                          ),
+                        ),
+                        const DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: RadialGradient(
+                              center: Alignment(0.58, 0.44),
+                              radius: 1.05,
+                              colors: [Color(0x4438BDF8), Colors.transparent],
                             ),
                           ),
                         ),
@@ -731,6 +1142,62 @@ class _AmbientBackdropState extends State<AmbientBackdrop> {
           );
         },
         child: widget.child,
+      ),
+    );
+  }
+}
+
+class _BlurredAmbientArtwork extends StatelessWidget {
+  const _BlurredAmbientArtwork({
+    super.key,
+    required this.uri,
+    required this.headers,
+  });
+
+  final Uri uri;
+  final Map<String, String> headers;
+
+  static const double _downsample = 3.0;
+  static const double _overscan = 1.14;
+  static const double _sigma = 14.0;
+
+  @override
+  Widget build(BuildContext context) {
+    return RepaintBoundary(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth / _downsample;
+          final height = constraints.maxHeight / _downsample;
+          if (width < 1 || height < 1) return const SizedBox.shrink();
+          return ClipRect(
+            child: OverflowBox(
+              minWidth: width,
+              maxWidth: width,
+              minHeight: height,
+              maxHeight: height,
+              child: Transform.scale(
+                scale: _downsample * _overscan,
+                child: ImageFiltered(
+                  imageFilter: ImageFilter.blur(
+                    sigmaX: _sigma,
+                    sigmaY: _sigma,
+                    tileMode: TileMode.mirror,
+                  ),
+                  child: Opacity(
+                    opacity: 0.52,
+                    child: PeekMediaImage(
+                      uri: uri,
+                      headers: headers,
+                      kind: PeekMediaImageKind.backdrop,
+                      memCacheWidth: 256,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }

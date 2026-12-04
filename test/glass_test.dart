@@ -1,5 +1,6 @@
 import 'package:embyplayer/src/app/glass.dart';
 import 'package:embyplayer/src/app/theme.dart';
+import 'package:embyplayer/src/core/presentation/peek_motion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -135,4 +136,146 @@ void main() {
       expect(decoration.color!.a, lessThan(0.90));
     },
   );
+
+  testWidgets(
+    'LiquidGlassRim renders specular rim and VisionGlassCapsuleIsland toggles optical BackdropFilter',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: VisionGlassCapsuleIsland(
+                enableBlur: false,
+                child: Text('Paused Blur Island'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.byType(LiquidGlassRim), findsOneWidget);
+      expect(find.byType(BackdropFilter), findsNothing);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: VisionGlassCapsuleIsland(
+                enableBlur: true,
+                pauseBlurDuringTransition: false,
+                child: Text('Active Blur Island'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.byType(LiquidGlassRim), findsOneWidget);
+      expect(find.byType(BackdropFilter), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'VisionGlassCapsuleIsland and GlassSurface keep interiors clear via LiquidGlassShadow and translucent meniscus core',
+    (tester) async {
+      final meniscus = AppGlass.liquidMeniscusGradient(elevated: true);
+      expect(meniscus.colors[2].a, lessThan(0.35));
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                VisionGlassCapsuleIsland(
+                  pauseBlurDuringTransition: false,
+                  child: Text('Island'),
+                ),
+                GlassSurface(child: Text('Surface')),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      expect(find.byType(LiquidGlassShadow), findsNWidgets(2));
+      for (final type in const [VisionGlassCapsuleIsland, GlassSurface]) {
+        final boxes = tester.widgetList<DecoratedBox>(
+          find.descendant(
+            of: find.byType(type),
+            matching: find.byType(DecoratedBox),
+          ),
+        );
+        for (final box in boxes) {
+          final dec = box.decoration;
+          if (dec is BoxDecoration && dec.boxShadow != null) {
+            for (final shadow in dec.boxShadow!) {
+              expect(shadow.blurStyle, isNot(BlurStyle.normal));
+            }
+          }
+        }
+      }
+    },
+  );
+
+  testWidgets(
+    'in-page glass drops its backdrop blur while the page animates as a whole',
+    (tester) async {
+      addTearDown(PeekSharedFlight.resetContentMotionForTesting);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: VisionGlassCapsuleIsland(child: Text('Island')),
+            ),
+          ),
+        ),
+      );
+      expect(find.byType(BackdropFilter), findsOneWidget);
+
+      PeekSharedFlight.beginContentMotion();
+      await tester.pump();
+
+      expect(
+        find.byType(BackdropFilter),
+        findsNothing,
+        reason:
+            'a page inside the tab stack opacity layer cannot show a backdrop '
+            'blur, so it must not rasterize one',
+      );
+      expect(find.text('Island'), findsOneWidget);
+      expect(find.byType(LiquidGlassRim), findsOneWidget);
+
+      PeekSharedFlight.endContentMotion();
+      await tester.pump();
+      expect(find.byType(BackdropFilter), findsOneWidget);
+    },
+  );
+
+  testWidgets('glass that opts out keeps its backdrop blur during motion', (
+    tester,
+  ) async {
+    addTearDown(PeekSharedFlight.resetContentMotionForTesting);
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: VisionGlassCapsuleIsland(
+              pauseBlurDuringTransition: false,
+              child: Text('Pinned'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    PeekSharedFlight.beginContentMotion();
+    await tester.pump();
+    expect(find.byType(BackdropFilter), findsOneWidget);
+
+    PeekSharedFlight.endContentMotion();
+    await tester.pump();
+    expect(find.byType(BackdropFilter), findsOneWidget);
+  });
 }
