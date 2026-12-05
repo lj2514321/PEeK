@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:embyplayer/src/core/presentation/ambient_palette.dart';
@@ -75,4 +76,42 @@ void main() {
 
     expect(palette, isNull);
   });
+
+  test(
+    'persists palettes to disk with token-stripped keys and reloads on startup',
+    () async {
+      final tempDir = await Directory.systemTemp.createTemp(
+        'ambient_palette_persist_',
+      );
+      AmbientPaletteExtractor.clearForTesting();
+      AmbientPaletteExtractor.debugOverrideDirectory = tempDir;
+      addTearDown(() async {
+        AmbientPaletteExtractor.clearForTesting();
+        AmbientPaletteExtractor.debugOverrideDirectory = null;
+        if (tempDir.existsSync()) {
+          await tempDir.delete(recursive: true);
+        }
+      });
+
+      const palette = AmbientPalette(
+        primary: Color(0xFF8C2D42),
+        secondary: Color(0xFF2855B4),
+        base: Color(0xFF14080D),
+      );
+      final seededUri = Uri.parse(
+        'http://192.168.1.10:8096/Items/movie-1/Images/Backdrop?tag=abc&api_key=secretA',
+      );
+      AmbientPaletteExtractor.seedForTesting(seededUri, palette);
+      await AmbientPaletteExtractor.flushPersistenceForTesting();
+
+      AmbientPaletteExtractor.clearForTesting();
+      expect(AmbientPaletteExtractor.peek(seededUri), isNull);
+
+      await AmbientPaletteExtractor.loadPersistedCache();
+      final reloadedUri = Uri.parse(
+        'http://192.168.1.10:8096/Items/movie-1/Images/Backdrop?tag=abc&api_key=secretB',
+      );
+      expect(AmbientPaletteExtractor.peek(reloadedUri), palette);
+    },
+  );
 }

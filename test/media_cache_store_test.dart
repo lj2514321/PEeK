@@ -76,4 +76,30 @@ void main() {
       }
     },
   );
+
+  test(
+    'defaults to 400 entries and decodes large payloads cleanly via Isolate',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'projection_booth_cache_isolate_test_',
+      );
+      addTearDown(() async {
+        if (await directory.exists()) await directory.delete(recursive: true);
+      });
+
+      final store = JsonFileMediaCacheStore(directory: directory);
+      expect(store.maxEntries, 400);
+
+      final bigItems = [
+        for (var i = 0; i < 200; i++)
+          {'Id': 'item-$i', 'Name': '长片测试条目名称-$i', 'Overview': 'x' * 80},
+      ];
+      await store.write('big-page', {'Items': bigItems});
+
+      final reopened = JsonFileMediaCacheStore(directory: directory);
+      final entry = await reopened.read('big-page');
+      expect(entry, isNotNull);
+      expect((entry!.payload['Items'] as List).length, 200);
+    },
+  );
 }

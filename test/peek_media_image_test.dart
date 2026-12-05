@@ -45,7 +45,7 @@ void main() {
 
   test('uses the bounded PEeK media image cache policy', () {
     expect(PeekMediaImageCache.stalePeriod, const Duration(days: 30));
-    expect(PeekMediaImageCache.maxObjects, 600);
+    expect(PeekMediaImageCache.maxObjects, 1500);
   });
 
   testWidgets('renders a media-specific placeholder without a URL', (

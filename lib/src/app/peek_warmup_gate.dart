@@ -9,9 +9,11 @@ import 'package:embyplayer/src/core/domain/media_item.dart';
 import 'package:embyplayer/src/core/domain/playback_settings.dart';
 import 'package:embyplayer/src/core/domain/server.dart';
 import 'package:embyplayer/src/core/network/network_providers.dart';
+import 'package:embyplayer/src/core/presentation/ambient_palette.dart';
 import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/core/presentation/peek_media_image.dart';
 import 'package:embyplayer/src/core/presentation/peek_motion.dart';
+import 'package:embyplayer/src/core/presentation/peek_smooth_scroll.dart';
 import 'package:embyplayer/src/core/utils/pinyin_matcher.dart';
 import 'package:embyplayer/src/features/download/data/download_manager_service.dart';
 import 'package:embyplayer/src/features/home/domain/home_feed.dart';
@@ -50,6 +52,7 @@ class _PeekWarmupGateState extends ConsumerState<PeekWarmupGate>
   bool _childMounted = false;
   bool _revealing = false;
   bool _dismantled = false;
+  bool _disposed = false;
   final GlobalKey _childKey = GlobalKey();
 
   late final AnimationController _revealController;
@@ -86,6 +89,7 @@ class _PeekWarmupGateState extends ConsumerState<PeekWarmupGate>
 
   @override
   void dispose() {
+    _disposed = true;
     _breathController.dispose();
     _revealController.dispose();
     super.dispose();
@@ -99,6 +103,7 @@ class _PeekWarmupGateState extends ConsumerState<PeekWarmupGate>
     // 1. Warm up code-level lookup tables and offline caches alongside shader exerciser.
     PinyinMatcher.matches('PEeK', 'p');
     if (!AppMotion.isTest) {
+      unawaited(AmbientPaletteExtractor.loadPersistedCache());
       unawaited(BangumiStore.prewarm());
       unawaited(
         DownloadManagerService.instance.init().catchError((Object error) {
@@ -197,13 +202,16 @@ class _PeekWarmupGateState extends ConsumerState<PeekWarmupGate>
 
     // 4. Decode key hero backdrop and initial track artwork before reveal.
     if (homeFeed != null) {
-      final targets = <MediaItem>[
-        ...homeFeed.heroItems.take(3),
-        ...homeFeed.continueWatching.items.take(4),
-      ];
-      if (targets.isNotEmpty) {
+      final heroTargets = homeFeed.heroItems.take(3).toList(growable: false);
+      final trackTargets = homeFeed.continueWatching.items
+          .take(4)
+          .toList(growable: false);
+      if (heroTargets.isNotEmpty || trackTargets.isNotEmpty) {
         setState(() => _stage = StartupLoadStage.artworkCache);
-        await _precacheStartupArtwork(targets);
+        await _precacheStartupArtwork(
+          heroItems: heroTargets,
+          trackItems: trackTargets,
+        );
       }
     }
     if (!mounted) return;
@@ -264,20 +272,32 @@ class _PeekWarmupGateState extends ConsumerState<PeekWarmupGate>
 
     if (mounted) {
       setState(() => _dismantled = true);
+      if (!AppMotion.isTest && !_disposed) {
+        unawaited(
+          _runIdlePrewarm(
+            activeAccount: activeAccount,
+            homeFeed: homeFeed,
+            remoteLibraries: remoteLibraries,
+          ),
+        );
+      }
     }
   }
 
-  Future<void> _precacheStartupArtwork(List<MediaItem> items) async {
+  Future<void> _precacheStartupArtwork({
+    required List<MediaItem> heroItems,
+    required List<MediaItem> trackItems,
+  }) async {
     final futures = <Future<void>>[];
     final seen = <String>{};
-    for (final item in items) {
-      final isHero = item.backdropUri != null;
+
+    for (final item in heroItems) {
       final uri = item.backdropUri ?? item.imageUri;
-      if (uri == null || !seen.add(uri.toString())) continue;
+      if (uri == null || !seen.add('hero:${uri.toString()}')) continue;
       final provider = PeekMediaImage.provider(
         uri,
         headers: item.imageHeaders,
-        kind: isHero ? PeekMediaImageKind.backdrop : PeekMediaImageKind.poster,
+        kind: PeekMediaImageKind.backdrop,
       );
       futures.add(
         precacheImage(
@@ -287,11 +307,135 @@ class _PeekWarmupGateState extends ConsumerState<PeekWarmupGate>
         ).catchError((Object _) {}),
       );
     }
+
+    for (final item in trackItems) {
+      final uri = item.backdropUri ?? item.imageUri;
+      if (uri == null) continue;
+      const trackWidth = 520;
+      final budgetKey = '${PeekMediaImageCache.keyFor(uri)}@$trackWidth';
+      if (!seen.add(budgetKey)) continue;
+      final provider = PeekMediaImage.provider(
+        uri,
+        headers: item.imageHeaders,
+        kind: item.kind == MediaItemKind.episode
+            ? PeekMediaImageKind.episode
+            : PeekMediaImageKind.backdrop,
+        memCacheWidth: trackWidth,
+      );
+      futures.add(
+        precacheImage(provider, context, onError: (_, _) {})
+            .then((_) {
+              PeekImageUploadBudget.markRevealed(budgetKey);
+            })
+            .catchError((Object _) {}),
+      );
+    }
+
     if (futures.isEmpty) return;
     try {
       await Future.wait(futures).timeout(widget.artworkTimeout);
     } catch (_) {
       // Non-fatal: partial or slow image decode should not block entry.
+    }
+  }
+
+  Future<void> _runIdlePrewarm({
+    required AuthenticatedServer? activeAccount,
+    required HomeFeed? homeFeed,
+    required List<MediaItem> remoteLibraries,
+  }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 900));
+    if (_disposed || !mounted) return;
+
+    final seen = <String>{};
+
+    Future<bool> waitUntilIdle() async {
+      while (PeekScrollMotion.isActive || PeekSharedFlight.glassBlurPaused) {
+        if (_disposed || !mounted) return false;
+        await Future<void>.delayed(const Duration(milliseconds: 180));
+      }
+      return !_disposed && mounted;
+    }
+
+    Future<void> warmItem(
+      Uri? uri,
+      Map<String, String> headers,
+      PeekMediaImageKind kind,
+      int memCacheWidth,
+    ) async {
+      if (uri == null || !await waitUntilIdle()) return;
+      if (!mounted || _disposed) return;
+      final budgetKey = '${PeekMediaImageCache.keyFor(uri)}@$memCacheWidth';
+      if (!seen.add(budgetKey)) return;
+      try {
+        await precacheImage(
+          PeekMediaImage.provider(
+            uri,
+            headers: headers,
+            kind: kind,
+            memCacheWidth: memCacheWidth,
+          ),
+          context,
+          onError: (_, _) {},
+        );
+        PeekImageUploadBudget.markRevealed(budgetKey);
+      } catch (_) {
+        // Best-effort idle warmup never surfaces errors.
+      }
+      if (_disposed || !mounted) return;
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+    }
+
+    if (homeFeed != null) {
+      final latestMovieItems =
+          homeFeed.latestMovies.groups.firstOrNull?.section.items.take(6) ??
+          const <MediaItem>[];
+      for (final item in latestMovieItems) {
+        if (_disposed || !mounted) return;
+        await warmItem(
+          item.imageUri,
+          item.imageHeaders,
+          PeekMediaImageKind.poster,
+          320,
+        );
+      }
+      for (final item in homeFeed.latestEpisodes.items.take(4)) {
+        if (_disposed || !mounted) return;
+        await warmItem(
+          item.backdropUri ?? item.imageUri,
+          item.imageHeaders,
+          PeekMediaImageKind.episode,
+          520,
+        );
+      }
+    }
+
+    if (activeAccount != null && remoteLibraries.isNotEmpty) {
+      if (!await waitUntilIdle()) return;
+      try {
+        final firstLib = remoteLibraries.first;
+        final page1 = await ref
+            .read(mediaLibraryProvider)
+            .getItems(
+              activeAccount,
+              parentId: firstLib.id,
+              collectionType: firstLib.collectionType,
+              startIndex: 0,
+              limit: 60,
+              sort: MediaLibrarySort.nameAscending,
+            );
+        for (final item in page1.items.take(8)) {
+          if (_disposed || !mounted) return;
+          await warmItem(
+            item.imageUri,
+            item.imageHeaders,
+            PeekMediaImageKind.poster,
+            320,
+          );
+        }
+      } catch (_) {
+        // Ignore transient network errors during background warmup.
+      }
     }
   }
 

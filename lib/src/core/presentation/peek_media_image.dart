@@ -14,7 +14,7 @@ enum PeekMediaImageKind { poster, backdrop, episode, person, library }
 abstract final class PeekMediaImageCache {
   static const cacheName = 'peek_media_images_v1';
   static const stalePeriod = Duration(days: 30);
-  static const maxObjects = 600;
+  static const maxObjects = 1500;
   static const _secretQueryNames = {
     'api_key',
     'apikey',

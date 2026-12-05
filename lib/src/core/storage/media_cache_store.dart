@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:embyplayer/src/core/storage/app_storage_path.dart';
 
@@ -61,7 +62,7 @@ class JsonFileMediaCacheStore implements MediaCacheStore {
   JsonFileMediaCacheStore({
     Directory? directory,
     DateTime Function()? clock,
-    this.maxEntries = 180,
+    this.maxEntries = 400,
     this.persistDebounce = Duration.zero,
   }) : _directory = directory ?? _defaultDirectory(),
        _clock = clock ?? DateTime.now;
@@ -173,24 +174,13 @@ class JsonFileMediaCacheStore implements MediaCacheStore {
   }
 
   Future<Map<String, MediaCacheEntry>> _loadFromDisk() async {
-    final entries = <String, MediaCacheEntry>{};
+    var entries = <String, MediaCacheEntry>{};
     try {
       if (await _file.exists()) {
-        final decoded = jsonDecode(await _file.readAsString());
-        final rawEntries = decoded is Map ? decoded['entries'] : null;
-        if (rawEntries is Map) {
-          for (final item in rawEntries.entries) {
-            final value = item.value;
-            if (item.key is! String || value is! Map) continue;
-            final storedAt = DateTime.tryParse('${value['storedAt']}');
-            final payload = value['payload'];
-            if (storedAt == null || payload is! Map) continue;
-            entries[item.key as String] = MediaCacheEntry(
-              storedAt: storedAt,
-              payload: Map<String, dynamic>.from(payload),
-            );
-          }
-        }
+        final raw = await _file.readAsString();
+        entries = raw.length >= 16384
+            ? await Isolate.run(() => _parseMediaCacheJson(raw))
+            : _parseMediaCacheJson(raw);
       }
     } on FileSystemException {
       // Cache failures must never prevent the media library from loading.
@@ -222,4 +212,24 @@ class JsonFileMediaCacheStore implements MediaCacheStore {
     });
     return _writeQueue;
   }
+}
+
+Map<String, MediaCacheEntry> _parseMediaCacheJson(String raw) {
+  final entries = <String, MediaCacheEntry>{};
+  final decoded = jsonDecode(raw);
+  final rawEntries = decoded is Map ? decoded['entries'] : null;
+  if (rawEntries is Map) {
+    for (final item in rawEntries.entries) {
+      final value = item.value;
+      if (item.key is! String || value is! Map) continue;
+      final storedAt = DateTime.tryParse('${value['storedAt']}');
+      final payload = value['payload'];
+      if (storedAt == null || payload is! Map) continue;
+      entries[item.key as String] = MediaCacheEntry(
+        storedAt: storedAt,
+        payload: Map<String, dynamic>.from(payload),
+      );
+    }
+  }
+  return entries;
 }

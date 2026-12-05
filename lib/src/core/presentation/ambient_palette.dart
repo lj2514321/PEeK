@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -7,6 +8,8 @@ import 'dart:ui' as ui;
 import 'package:embyplayer/src/core/diagnostics/interaction_trace_log.dart';
 import 'package:embyplayer/src/core/presentation/peek_anchor_transition.dart';
 import 'package:embyplayer/src/core/presentation/peek_media_image.dart';
+import 'package:embyplayer/src/core/presentation/peek_smooth_scroll.dart';
+import 'package:embyplayer/src/core/storage/app_storage_path.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
@@ -49,28 +52,145 @@ class AmbientPalette {
 /// so carousel round-trips are instant. All failures degrade to `null` and
 /// callers fall back to the fixed hash themes.
 abstract final class AmbientPaletteExtractor {
-  static const int _cacheLimit = 32;
+  static const int _cacheLimit = 256;
   static const Duration _decodeTimeout = Duration(seconds: 3);
+  static const Duration _persistDebounce = Duration(milliseconds: 400);
 
   // ignore: prefer_collection_literals
   static final LinkedHashMap<String, AmbientPalette> _cache =
       LinkedHashMap<String, AmbientPalette>();
   static final Set<String> _inFlight = <String>{};
   static Future<void> _readbackQueue = Future<void>.value();
+  static Future<void> _persistQueue = Future<void>.value();
+  static Timer? _persistTimer;
+  static bool _loadedFromDisk = false;
+
+  @visibleForTesting
+  static Directory? debugOverrideDirectory;
+
+  static String _keyFor(Uri uri) => PeekMediaImageCache.keyFor(uri);
+
+  static Directory? _resolveDirectory([Directory? explicit]) {
+    if (explicit != null) return explicit;
+    if (debugOverrideDirectory != null) return debugOverrideDirectory;
+    if (Platform.environment.containsKey('FLUTTER_TEST') &&
+        AppStoragePath.overrideDirectory == null) {
+      return null;
+    }
+    try {
+      return AppStoragePath.defaultDirectory;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static File _cacheFileIn(Directory dir) =>
+      File('${dir.path}${Platform.pathSeparator}ambient_palettes_v1.json');
+
+  static void _put(String key, AmbientPalette palette) {
+    _cache.remove(key);
+    _cache[key] = palette;
+    while (_cache.length > _cacheLimit) {
+      _cache.remove(_cache.keys.first);
+    }
+  }
+
+  /// Loads previously persisted palettes once at startup so ambient backdrop
+  /// washes render immediately without waiting for GPU readback.
+  static Future<void> loadPersistedCache({Directory? directory}) async {
+    final dir = _resolveDirectory(directory);
+    if (dir == null) return;
+    if (_loadedFromDisk && directory == null) return;
+    _loadedFromDisk = true;
+    try {
+      final file = _cacheFileIn(dir);
+      if (!await file.exists()) return;
+      final decoded = jsonDecode(await file.readAsString());
+      final rawEntries = decoded is Map ? decoded['entries'] : null;
+      if (rawEntries is! Map) return;
+      for (final entry in rawEntries.entries) {
+        final key = entry.key;
+        final value = entry.value;
+        if (key is! String || value is! List || value.length < 3) continue;
+        final c0 = value[0];
+        final c1 = value[1];
+        final c2 = value[2];
+        if (c0 is! int || c1 is! int || c2 is! int) continue;
+        _put(
+          key,
+          AmbientPalette(
+            primary: Color(c0),
+            secondary: Color(c1),
+            base: Color(c2),
+          ),
+        );
+      }
+    } catch (_) {
+      // Corrupted or unreadable palette cache degrades gracefully to re-extract.
+    }
+  }
+
+  static void _schedulePersist({Directory? directory}) {
+    final dir = _resolveDirectory(directory);
+    if (dir == null) return;
+    _persistTimer?.cancel();
+    _persistTimer = Timer(_persistDebounce, () {
+      _persistTimer = null;
+      unawaited(_persistNow(dir));
+    });
+  }
+
+  static Future<void> _persistNow(Directory dir) {
+    final snapshot = jsonEncode({
+      'version': 1,
+      'entries': {
+        for (final entry in _cache.entries)
+          entry.key: [
+            entry.value.primary.toARGB32(),
+            entry.value.secondary.toARGB32(),
+            entry.value.base.toARGB32(),
+          ],
+      },
+    });
+    _persistQueue = _persistQueue.catchError((_) {}).then((_) async {
+      try {
+        await dir.create(recursive: true);
+        await _cacheFileIn(dir).writeAsString(snapshot, flush: false);
+      } catch (_) {
+        // Palette persistence is best-effort and must never fail UI work.
+      }
+    });
+    return _persistQueue;
+  }
+
+  @visibleForTesting
+  static Future<void> flushPersistenceForTesting({Directory? directory}) async {
+    _persistTimer?.cancel();
+    _persistTimer = null;
+    final dir = _resolveDirectory(directory);
+    if (dir != null) {
+      await _persistNow(dir);
+    }
+    await _persistQueue;
+  }
 
   /// Synchronous cache lookup; null when no palette has been extracted yet.
-  static AmbientPalette? peek(Uri uri) => _cache[uri.toString()];
+  static AmbientPalette? peek(Uri uri) => _cache[_keyFor(uri)];
 
   /// Whether a decode for [uri] is currently running (dedupes kicks).
-  static bool isInFlight(Uri uri) => _inFlight.contains(uri.toString());
+  static bool isInFlight(Uri uri) => _inFlight.contains(_keyFor(uri));
 
   @visibleForTesting
   static void seedForTesting(Uri uri, AmbientPalette palette) {
-    _cache[uri.toString()] = palette;
+    _put(_keyFor(uri), palette);
+    _schedulePersist();
   }
 
   @visibleForTesting
   static void clearForTesting() {
+    _persistTimer?.cancel();
+    _persistTimer = null;
+    _loadedFromDisk = false;
     _cache.clear();
     _inFlight.clear();
   }
@@ -79,7 +199,7 @@ abstract final class AmbientPaletteExtractor {
     Uri uri, {
     Map<String, String> headers = const {},
   }) async {
-    final key = uri.toString();
+    final key = _keyFor(uri);
     final cached = _cache[key];
     if (cached != null) return cached;
     if (!_inFlight.add(key)) return null;
@@ -94,10 +214,8 @@ abstract final class AmbientPaletteExtractor {
       try {
         final palette = await _enqueueReadback(() => derive(image));
         if (palette != null) {
-          _cache[key] = palette;
-          while (_cache.length > _cacheLimit) {
-            _cache.remove(_cache.keys.first);
-          }
+          _put(key, palette);
+          _schedulePersist();
         }
         return palette;
       } finally {
@@ -120,6 +238,7 @@ abstract final class AmbientPaletteExtractor {
             var attempts = 0;
             attempts < 20 &&
                 (PeekSharedFlight.glassBlurPaused ||
+                    PeekScrollMotion.isActive ||
                     InteractionTraceLog.instance.isScrollMotionActive);
             attempts++
           ) {
