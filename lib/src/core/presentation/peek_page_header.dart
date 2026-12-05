@@ -1,3 +1,4 @@
+import 'package:embyplayer/src/core/presentation/app_chrome.dart';
 import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:flutter/material.dart';
 
@@ -12,7 +13,12 @@ abstract final class PeekPageSpacing {
   /// Standard page header outer padding.
   static EdgeInsets headerPadding(BuildContext context, {double bottom = 20}) {
     final h = horizontal(context);
-    return EdgeInsets.fromLTRB(h, 24, h, bottom);
+    return EdgeInsets.fromLTRB(
+      h,
+      24 + ShellChromeInsets.topOf(context),
+      h,
+      bottom,
+    );
   }
 }
 

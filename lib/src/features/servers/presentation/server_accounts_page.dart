@@ -1,4 +1,5 @@
 import 'package:embyplayer/src/core/presentation/app_glass.dart';
+import 'package:embyplayer/src/core/presentation/app_chrome.dart';
 import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/core/domain/playback_settings.dart';
 import 'package:embyplayer/src/core/domain/local_media_library.dart';
@@ -68,6 +69,7 @@ class ServerAccountsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final topInset = ShellChromeInsets.topOf(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxWidth < 720;
@@ -86,7 +88,7 @@ class ServerAccountsPage extends StatelessWidget {
         return PeekSmoothScroll(
           child: SingleChildScrollView(
             key: const ValueKey('server-accounts-page'),
-            padding: EdgeInsets.fromLTRB(padding, 32, padding, 48),
+            padding: EdgeInsets.fromLTRB(padding, 32 + topInset, padding, 48),
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 1180),

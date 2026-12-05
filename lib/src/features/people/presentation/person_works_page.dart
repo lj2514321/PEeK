@@ -15,6 +15,7 @@ import 'package:embyplayer/src/features/people/domain/actor_favorite.dart';
 import 'package:embyplayer/src/features/people/presentation/actor_favorites_provider.dart';
 import 'package:embyplayer/src/features/servers/data/media_library_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 enum _PersonWorkKindFilter {
@@ -399,6 +400,7 @@ class _PersonWorksPageState extends ConsumerState<PersonWorksPage> {
         child: CustomScrollView(
           key: const PageStorageKey('person-works-scroll'),
           controller: _scrollController,
+          scrollCacheExtent: const ScrollCacheExtent.pixels(600),
           slivers: [
             SliverToBoxAdapter(
               child: Center(
@@ -676,6 +678,9 @@ class _PersonWorksHeader extends StatelessWidget {
           uri: person.imageUri,
           headers: person.imageHeaders,
           kind: PeekMediaImageKind.person,
+          memCacheWidth: 280,
+          fadeInDuration: Duration.zero,
+          fadeOutDuration: Duration.zero,
           placeholderBackground: AppColors.surfaceHigh,
         ),
       ),
@@ -1137,6 +1142,10 @@ class _PersonWorkCard extends StatelessWidget {
         uri: item.imageUri,
         headers: item.imageHeaders,
         kind: PeekMediaImageKind.poster,
+        memCacheWidth: 320,
+        fadeInDuration: Duration.zero,
+        fadeOutDuration: Duration.zero,
+        budgeted: true,
         fit: BoxFit.cover,
         placeholderIcon: _kindIcon(item.kind),
       ),

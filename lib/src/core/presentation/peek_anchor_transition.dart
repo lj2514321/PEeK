@@ -723,12 +723,12 @@ class _PeekAnchorMorphTransitionState extends State<PeekAnchorMorphTransition> {
             final destination = _scrollOffset.value > 0.5
                 ? baseDestination.shift(Offset(0, -_scrollOffset.value))
                 : baseDestination;
+            final edgeFade = ((0.88 - e) / 0.22).clamp(0.0, 1.0);
             final chromeFade = isReverse
-                ? (((1.0 - e) * 3.5).clamp(0.0, 1.0) *
-                      ((raw - 0.02) / 0.16).clamp(0.0, 1.0))
-                : (1.0 - e).clamp(0.0, 1.0);
+                ? (edgeFade * ((raw - 0.02) / 0.16).clamp(0.0, 1.0))
+                : edgeFade;
             final showContainerChrome =
-                e < 0.999 && (isReverse ? raw > 0.02 : e < 0.85);
+                e < 0.88 && (isReverse ? raw > 0.02 : true);
 
             final page = _pageLayer(
               child!,
@@ -755,7 +755,6 @@ class _PeekAnchorMorphTransitionState extends State<PeekAnchorMorphTransition> {
                     Builder(
                       builder: (context) {
                         final shadowAlpha = 0.55 * chromeFade * chromeFade;
-                        final shadowBlur = ui.lerpDouble(18.0, 10.0, e) ?? 14.0;
                         return Positioned.fromRect(
                           key: const ValueKey('anchor-shadow'),
                           rect: currentRect,
@@ -769,9 +768,9 @@ class _PeekAnchorMorphTransitionState extends State<PeekAnchorMorphTransition> {
                                           color: Colors.black.withValues(
                                             alpha: shadowAlpha,
                                           ),
-                                          blurRadius: shadowBlur,
-                                          spreadRadius: 1,
-                                          offset: const Offset(0, 10),
+                                          blurRadius: 16.0,
+                                          spreadRadius: 0,
+                                          offset: const Offset(0, 8),
                                         ),
                                       ]
                                     : const [],
@@ -1112,8 +1111,10 @@ class _PeekAnchorMorphTransitionState extends State<PeekAnchorMorphTransition> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        // Fills the frame: matches the pressed card exactly at the start.
-        Opacity(opacity: (1 - blend).clamp(0.0, 1.0), child: renderedSource),
+        // Fills the frame at full opacity underneath the incoming poster so only
+        // one Opacity saveLayer is needed during the cross-fade while keeping
+        // both children mounted in the tree.
+        renderedSource,
         Opacity(opacity: blend.clamp(0.0, 1.0), child: fittedPoster),
       ],
     );

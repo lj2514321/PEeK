@@ -56,6 +56,7 @@ class _PeekPipelineExerciserState extends State<PeekPipelineExerciser>
   /// that compile the *settled* page, so completing is not the same as being
   /// useful.
   bool _animationFinished = false;
+  bool _reverseExercised = false;
   bool _outcomeRecorded = false;
 
   /// A page-shaped payload: the page renders its hero, glass panels, spec
@@ -106,7 +107,20 @@ class _PeekPipelineExerciserState extends State<PeekPipelineExerciser>
               // a 142 ms frame at the end of the first real transition.
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (mounted) setState(() => _done = true);
+                  if (!mounted) return;
+                  if (!_reverseExercised) {
+                    _reverseExercised = true;
+                    _ticker.reverse(from: 0.65);
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (!mounted) return;
+                        _ticker.stop();
+                        setState(() => _done = true);
+                      });
+                    });
+                    return;
+                  }
+                  setState(() => _done = true);
                 });
               });
             }

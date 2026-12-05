@@ -10,8 +10,11 @@ import 'package:embyplayer/src/app/startup_bootstrap.dart';
 import 'package:embyplayer/src/core/domain/local_media_library.dart';
 import 'package:embyplayer/src/core/domain/playback_settings.dart';
 import 'package:embyplayer/src/core/domain/server.dart';
+import 'package:embyplayer/src/core/network/emby_api_helpers.dart';
+import 'package:embyplayer/src/core/network/idempotent_retry_interceptor.dart';
 import 'package:embyplayer/src/core/network/network_providers.dart';
 import 'package:embyplayer/src/core/network/session_expiry_coordinator.dart';
+import 'package:embyplayer/src/core/presentation/app_chrome.dart';
 import 'package:embyplayer/src/core/presentation/app_glass.dart';
 import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/core/presentation/peek_motion.dart';
@@ -55,8 +58,6 @@ class _HomeShellState extends ConsumerState<HomeShell>
   String? _busyLocalLibraryId;
   bool _addingLocalLibrary = false;
   bool _clearingExpiredSession = false;
-  bool _routeTransitioning = false;
-  Animation<double>? _routeSecondaryAnimation;
   late final StreamSubscription<SessionExpiryEvent> _sessionExpirySubscription;
   bool _serverOffline = false;
   bool _isReconnectingServer = false;
@@ -123,6 +124,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
             });
           }
         });
+    _serverOffline = ref.read(serverConnectivityProvider).isOffline;
     final preload = ref.read(startupBootstrapProvider).bundle;
     if (preload != null && preload.isReady) {
       _accountState = preload.accountState;
@@ -132,6 +134,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
           (preload.accountState.accounts.isEmpty
               ? null
               : preload.accountState.accounts.first.profile.server);
+      _syncTrackedServer(_discoveredServer);
       _localLibraries = preload.localLibraries;
       _playbackSettings = preload.playbackSettings;
       _playbackSettingsLoading = false;
@@ -149,39 +152,20 @@ class _HomeShellState extends ConsumerState<HomeShell>
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final secAnim = ModalRoute.of(context)?.secondaryAnimation;
-    if (_routeSecondaryAnimation != secAnim) {
-      _routeSecondaryAnimation?.removeStatusListener(_onRouteSecondaryStatus);
-      _routeSecondaryAnimation = secAnim;
-      _routeSecondaryAnimation?.addStatusListener(_onRouteSecondaryStatus);
-      if (secAnim != null) {
-        _routeTransitioning =
-            secAnim.status == AnimationStatus.forward ||
-            secAnim.status == AnimationStatus.reverse;
-      } else {
-        _routeTransitioning = false;
-      }
-    }
-  }
-
-  void _onRouteSecondaryStatus(AnimationStatus status) {
-    if (!mounted) return;
-    final transitioning =
-        status == AnimationStatus.forward || status == AnimationStatus.reverse;
-    if (_routeTransitioning != transitioning) {
-      setState(() => _routeTransitioning = transitioning);
-    }
-  }
-
-  @override
   void dispose() {
-    _routeSecondaryAnimation?.removeStatusListener(_onRouteSecondaryStatus);
     _sidebarController.dispose();
     _sessionExpirySubscription.cancel();
     _connectivitySubscription.cancel();
     super.dispose();
+  }
+
+  void _syncTrackedServer(
+    DiscoveredServer? server, {
+    bool resetOffline = false,
+  }) {
+    ref
+        .read(serverConnectivityProvider)
+        .setTrackedServer(server?.apiBaseUri, resetOffline: resetOffline);
   }
 
   Future<void> _restoreSession() async {
@@ -189,12 +173,14 @@ class _HomeShellState extends ConsumerState<HomeShell>
         .read(serverAuthenticationProvider)
         .restoreSessionState();
     if (!mounted) return;
+    final discovered =
+        state.activeSession?.server ??
+        (state.accounts.isEmpty ? null : state.accounts.first.profile.server);
+    _syncTrackedServer(discovered);
     setState(() {
       _accountState = state;
       _authenticatedServer = state.activeSession;
-      _discoveredServer =
-          state.activeSession?.server ??
-          (state.accounts.isEmpty ? null : state.accounts.first.profile.server);
+      _discoveredServer = discovered;
     });
   }
 
@@ -383,6 +369,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
         .restoreSessionState();
     if (!mounted) return result;
 
+    _syncTrackedServer(result.server, resetOffline: true);
     setState(() {
       _accountState = state;
       _discoveredServer = result.server;
@@ -406,6 +393,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
           .read(serverAuthenticationProvider)
           .restoreSessionState();
       if (!mounted) return;
+      _syncTrackedServer(session.server, resetOffline: true);
       setState(() {
         _accountState = state;
         _authenticatedServer = session;
@@ -435,6 +423,9 @@ class _HomeShellState extends ConsumerState<HomeShell>
           .read(serverAuthenticationProvider)
           .restoreSessionState();
       if (!mounted) return;
+      if (wasActive) {
+        _syncTrackedServer(session.server, resetOffline: true);
+      }
       setState(() {
         _accountState = state;
         if (wasActive) {
@@ -456,13 +447,17 @@ class _HomeShellState extends ConsumerState<HomeShell>
           .read(serverAuthenticationProvider)
           .restoreSessionState();
       if (!mounted) return;
+      final nextServer = state.accounts.isEmpty
+          ? null
+          : state.accounts.first.profile.server;
+      if (wasActive) {
+        _syncTrackedServer(nextServer, resetOffline: true);
+      }
       setState(() {
         _accountState = state;
         if (wasActive) {
           _authenticatedServer = null;
-          _discoveredServer = state.accounts.isEmpty
-              ? null
-              : state.accounts.first.profile.server;
+          _discoveredServer = nextServer;
         }
       });
       ScaffoldMessenger.of(context).showSnackBar(
@@ -560,6 +555,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
       _sidebarController.value = target;
       setState(() {});
     } else {
+      setState(() {});
       _sidebarController.animateTo(target, duration: duration).then((_) {
         if (mounted) setState(() {});
       });
@@ -604,6 +600,19 @@ class _HomeShellState extends ConsumerState<HomeShell>
     ).showSnackBar(const SnackBar(content: Text('登录已失效，请重新登录服务器。')));
   }
 
+  void _refreshActiveTabOnReconnect() {
+    final activeState = switch (_selectedIndex) {
+      0 => _mediaHomePageKey.currentState,
+      1 => _libraryPageKey.currentState,
+      2 => _favoritesPageKey.currentState,
+      4 => _actorsPageKey.currentState,
+      _ => null,
+    };
+    if (activeState case final PeekRefreshableTab tab) {
+      tab.refreshOnReconnect();
+    }
+  }
+
   Future<void> _retryServerConnection() async {
     if (_isReconnectingServer) return;
     setState(() => _isReconnectingServer = true);
@@ -611,13 +620,20 @@ class _HomeShellState extends ConsumerState<HomeShell>
     final server = account?.server ?? _discoveredServer;
     if (server != null) {
       try {
-        final apiUri = server.apiBaseUri.resolve('System/Info/Public');
+        final apiUri = EmbyApiHelpers.appendPath(
+          server.apiBaseUri,
+          'System/Info/Public',
+        );
         final dio = ref.read(dioProvider);
-        await dio.getUri(
+        await dio.getUri<Object?>(
           apiUri,
           options: Options(
-            sendTimeout: const Duration(seconds: 4),
-            receiveTimeout: const Duration(seconds: 4),
+            sendTimeout: const Duration(seconds: 8),
+            receiveTimeout: const Duration(seconds: 8),
+            extra: const {
+              ServerConnectivityInterceptor.ignoreConnectivityKey: true,
+              IdempotentRetryInterceptor.noRetryKey: true,
+            },
           ),
         );
         if (mounted) {
@@ -626,6 +642,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
             _serverOffline = false;
             _isReconnectingServer = false;
           });
+          _refreshActiveTabOnReconnect();
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               duration: Duration(seconds: 2),
@@ -755,37 +772,11 @@ class _HomeShellState extends ConsumerState<HomeShell>
                 _sidebarController.value = 1.0;
               }
 
-              final mainContent = Column(
+              final mainContent = Stack(
+                fit: StackFit.expand,
                 children: [
-                  HomeShellTopCommandBar(
-                    compact: compactContent,
-                    screenWidth: constraints.maxWidth,
-                    extendedRail: extendedRail,
-                    destination: _destinations[_selectedIndex],
-                    server: _discoveredServer,
-                    account: _authenticatedServer,
-                    searchBarKey: _topSearchBarKey,
-                    onAccount: () => _selectDestination(3),
-                    onShortcuts: _showKeyboardShortcutsDialog,
-                    isRouteTransitioning: _routeTransitioning,
-                  ),
-                  AnimatedSize(
-                    duration: AppMotion.responsive(context, AppMotion.standard),
-                    curve: AppMotion.enterCurve,
-                    child: (_serverOffline && !_dismissedOfflineBanner)
-                        ? OfflineStatusBanner(
-                            serverName:
-                                _authenticatedServer?.server.name ??
-                                _discoveredServer?.name ??
-                                '媒体服务器',
-                            isReconnecting: _isReconnectingServer,
-                            onRetry: _retryServerConnection,
-                            onDismiss: () =>
-                                setState(() => _dismissedOfflineBanner = true),
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-                  Expanded(
+                  ShellChromeInsets(
+                    top: AppChrome.shellTopBarInset,
                     child: PeekIndexedTransitionStack(
                       key: const ValueKey('main-page-view'),
                       index: _selectedIndex,
@@ -914,6 +905,48 @@ class _HomeShellState extends ConsumerState<HomeShell>
                       ],
                     ),
                   ),
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        HomeShellTopCommandBar(
+                          compact: compactContent,
+                          screenWidth: constraints.maxWidth,
+                          extendedRail: extendedRail,
+                          destination: _destinations[_selectedIndex],
+                          server: _discoveredServer,
+                          account: _authenticatedServer,
+                          searchBarKey: _topSearchBarKey,
+                          onAccount: () => _selectDestination(3),
+                          onShortcuts: _showKeyboardShortcutsDialog,
+                          isRouteTransitioning: _sidebarController.isAnimating,
+                        ),
+                        AnimatedSize(
+                          duration: AppMotion.responsive(
+                            context,
+                            AppMotion.standard,
+                          ),
+                          curve: AppMotion.enterCurve,
+                          child: (_serverOffline && !_dismissedOfflineBanner)
+                              ? OfflineStatusBanner(
+                                  serverName:
+                                      _authenticatedServer?.server.name ??
+                                      _discoveredServer?.name ??
+                                      '媒体服务器',
+                                  isReconnecting: _isReconnectingServer,
+                                  onRetry: _retryServerConnection,
+                                  onDismiss: () => setState(
+                                    () => _dismissedOfflineBanner = true,
+                                  ),
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               );
 
@@ -929,13 +962,21 @@ class _HomeShellState extends ConsumerState<HomeShell>
                             ? (80.0 + (144.0 * progress))
                             : 0.0;
                         final isAnimating = _sidebarController.isAnimating;
+                        final fixedAnimatingWidth =
+                            (constraints.maxWidth - 80.0).clamp(
+                              0.0,
+                              constraints.maxWidth,
+                            );
                         return Stack(
                           fit: StackFit.expand,
                           children: [
                             Positioned(
                               left: currentRailWidth,
                               top: 0,
-                              right: 0,
+                              right: (showRail && isAnimating) ? null : 0,
+                              width: (showRail && isAnimating)
+                                  ? fixedAnimatingWidth
+                                  : null,
                               bottom: 0,
                               child: KeyedSubtree(
                                 key: const ValueKey('main-content-pane'),
@@ -955,8 +996,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
                                     extended:
                                         canExtendRail && !_sidebarCollapsed,
                                     progress: progress,
-                                    isAnimating:
-                                        isAnimating || _routeTransitioning,
+                                    isAnimating: isAnimating,
                                     destinations: _destinations,
                                     selectedIndex: _selectedIndex,
                                     onSelected: _selectDestination,

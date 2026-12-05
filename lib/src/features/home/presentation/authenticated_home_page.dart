@@ -5,6 +5,7 @@ import 'package:embyplayer/src/app/app_routes.dart';
 import 'package:embyplayer/src/app/startup_bootstrap.dart';
 import 'package:embyplayer/src/core/domain/media_item.dart';
 import 'package:embyplayer/src/core/domain/server.dart';
+import 'package:embyplayer/src/core/presentation/app_chrome.dart';
 import 'package:embyplayer/src/core/presentation/app_glass.dart';
 import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/core/presentation/peek_media_image.dart';
@@ -18,6 +19,7 @@ import 'package:embyplayer/src/features/player/data/playback_service.dart';
 import 'package:embyplayer/src/features/player/presentation/global_playback_coordinator.dart';
 import 'package:embyplayer/src/features/servers/data/media_library_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class AuthenticatedHomePage extends ConsumerStatefulWidget {
@@ -42,7 +44,7 @@ class AuthenticatedHomePage extends ConsumerStatefulWidget {
 }
 
 class AuthenticatedHomePageState extends ConsumerState<AuthenticatedHomePage>
-    implements PeekScrollableTab {
+    implements PeekScrollableTab, PeekRefreshableTab {
   final _scrollController = SmoothScrollController();
   HomeFeed? _feed;
   bool _loading = true;
@@ -95,6 +97,14 @@ class AuthenticatedHomePageState extends ConsumerState<AuthenticatedHomePage>
     _dailyRecommendationTimer?.cancel();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  @override
+  void refreshOnReconnect() {
+    if (!mounted) return;
+    if (_pageError != null || _feed == null) {
+      unawaited(_load(forceRefresh: true));
+    }
   }
 
   @override
@@ -378,6 +388,7 @@ class AuthenticatedHomePageState extends ConsumerState<AuthenticatedHomePage>
     final ambientItem = _resolveAmbientItem(feed);
     _syncGlobalAmbient(ambientItem, _activeHeroIndex);
     final hasGlobalBackdrop = AmbientBackdropScope.hasAncestor(context);
+    final topInset = ShellChromeInsets.topOf(context);
 
     return Stack(
       fit: StackFit.expand,
@@ -394,6 +405,7 @@ class AuthenticatedHomePageState extends ConsumerState<AuthenticatedHomePage>
           ),
         // Layer 1: Spatial Liquid Glass Scroll Content
         RefreshIndicator(
+          edgeOffset: topInset,
           onRefresh: () => _load(forceRefresh: true),
           child: Builder(
             builder: (context) {
@@ -406,12 +418,13 @@ class AuthenticatedHomePageState extends ConsumerState<AuthenticatedHomePage>
                 child: CustomScrollView(
                   key: const PageStorageKey('authenticated-home-scroll-view'),
                   controller: _scrollController,
+                  scrollCacheExtent: const ScrollCacheExtent.pixels(600),
                   physics: const AlwaysScrollableScrollPhysics(),
                   slivers: [
                     SliverPadding(
                       padding: EdgeInsets.fromLTRB(
                         leftPadding,
-                        compact ? 8 : 12,
+                        (compact ? 8 : 12) + topInset,
                         rightPadding,
                         10,
                       ),
@@ -607,6 +620,10 @@ class AuthenticatedHomePageState extends ConsumerState<AuthenticatedHomePage>
                 libraryActionLabel: libraryActionLabel,
                 onOpen: (item) => unawaited(_openDetails(item)),
                 onHover: (item) {
+                  if (_scrollController.hasClients &&
+                      _scrollController.position.isScrollingNotifier.value) {
+                    return;
+                  }
                   if (_hoveredAmbientItem?.id != item.id) {
                     _hoveredAmbientItem = item;
                     _precacheItemForDetail(item);
@@ -614,9 +631,17 @@ class AuthenticatedHomePageState extends ConsumerState<AuthenticatedHomePage>
                     _ambientHoverDebounce = Timer(
                       const Duration(milliseconds: 260),
                       () {
-                        if (mounted && _hoveredAmbientItem?.id == item.id) {
-                          _syncGlobalAmbient(item, 0);
+                        if (!mounted || _hoveredAmbientItem?.id != item.id) {
+                          return;
                         }
+                        if (_scrollController.hasClients &&
+                            _scrollController
+                                .position
+                                .isScrollingNotifier
+                                .value) {
+                          return;
+                        }
+                        _syncGlobalAmbient(item, 0);
                       },
                     );
                   }

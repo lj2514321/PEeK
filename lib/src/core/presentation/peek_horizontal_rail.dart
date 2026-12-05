@@ -1,3 +1,4 @@
+import 'package:embyplayer/src/core/presentation/app_glass.dart';
 import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/core/presentation/peek_motion.dart';
 import 'package:embyplayer/src/core/presentation/peek_smooth_scroll.dart';
@@ -176,20 +177,47 @@ class _RailDirectionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return AnimatedOpacity(
       duration: AppMotion.responsive(context, AppMotion.fast),
-      opacity: enabled ? 1 : 0.3,
-      child: IconButton(
-        tooltip: tooltip,
-        onPressed: enabled ? onPressed : null,
-        style: IconButton.styleFrom(
-          minimumSize: const Size.square(42),
-          backgroundColor: enabled
-              ? AppColors.spotlight.withValues(alpha: 0.12)
-              : AppColors.surfaceLow,
-          foregroundColor: enabled
-              ? AppColors.spotlight
-              : AppColors.textTertiary,
+      opacity: enabled ? 1 : 0.35,
+      child: ClipRRect(
+        borderRadius: AppRadius.borderCapsule,
+        child: SizedBox.square(
+          dimension: 42,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: AppRadius.borderCapsule,
+                  gradient: AppGlass.liquidMeniscusGradient(
+                    tint: enabled
+                        ? AppColors.canvas.withValues(alpha: 0.42)
+                        : AppColors.surfaceLow,
+                    intensity: enabled ? 0.9 : 0.4,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: tooltip,
+                onPressed: enabled ? onPressed : null,
+                style: IconButton.styleFrom(
+                  minimumSize: const Size.square(42),
+                  backgroundColor: Colors.transparent,
+                  foregroundColor: enabled
+                      ? AppColors.spotlightLight
+                      : AppColors.textTertiary,
+                ),
+                icon: Icon(icon),
+              ),
+              Positioned.fill(
+                child: LiquidGlassRim(
+                  radius: AppRadius.capsule,
+                  intensity: enabled ? 0.9 : 0.35,
+                  accentColor: enabled ? AppColors.spotlight : null,
+                ),
+              ),
+            ],
+          ),
         ),
-        icon: Icon(icon),
       ),
     );
   }

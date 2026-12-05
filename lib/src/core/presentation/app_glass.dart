@@ -79,39 +79,16 @@ abstract final class AppGlass {
   static const double blurPanel = 24;
   static const double blurImmersive = 38;
 
-  /// Rec.709 optical vibrancy matrix (1.35x chromatic saturation + +14 clarity
-  /// lift) so refracted backdrop colors and highlights bloom cleanly through
-  /// Liquid Glass instead of turning muddy or black.
-  static const List<double> _liquidVibrancyMatrix = <double>[
-    1.2756,
-    -0.2503,
-    -0.0253,
-    0,
-    14,
-    -0.0744,
-    1.0997,
-    -0.0253,
-    0,
-    14,
-    -0.0744,
-    -0.2503,
-    1.3247,
-    0,
-    14,
-    0,
-    0,
-    0,
-    1,
-    0,
-  ];
+  static final Map<int, ImageFilter> _liquidFilterCache = <int, ImageFilter>{};
 
-  /// Composes tuned optical Gaussian refraction with chromatic vibrancy so
-  /// underlying highlights melt through the glass instead of being erased.
+  /// Tuned optical Gaussian refraction without a second full-resolution
+  /// ColorFilter offscreen pass on Windows Skia/ANGLE.
   static ImageFilter liquidFilter(double blur) {
-    final sigma = (blur * 0.48).clamp(8.0, 18.0);
-    return ImageFilter.compose(
-      outer: const ColorFilter.matrix(_liquidVibrancyMatrix),
-      inner: ImageFilter.blur(
+    final sigma = (blur * 0.36).clamp(6.0, 12.0);
+    final key = (sigma * 10).round();
+    return _liquidFilterCache.putIfAbsent(
+      key,
+      () => ImageFilter.blur(
         sigmaX: sigma,
         sigmaY: sigma,
         tileMode: TileMode.clamp,
@@ -134,16 +111,16 @@ abstract final class AppGlass {
     final baseTint =
         tint ??
         AppColors.canvas.withValues(
-          alpha: selected ? 0.10 : (elevated ? 0.14 : 0.10),
+          alpha: selected ? 0.08 : (elevated ? 0.10 : 0.08),
         );
     final top =
-        (topSheenOpacity ?? (selected ? 0.32 : (elevated ? 0.25 : 0.19))) *
+        (topSheenOpacity ?? (selected ? 0.34 : (elevated ? 0.28 : 0.22))) *
         intensity;
-    final upper = (selected ? 0.12 : 0.09) * intensity;
-    final core = (selected ? 0.07 : 0.04) * intensity;
-    final lower = (selected ? 0.08 : 0.06) * intensity;
+    final upper = (selected ? 0.14 : 0.11) * intensity;
+    final core = (selected ? 0.09 : 0.06) * intensity;
+    final lower = (selected ? 0.10 : 0.08) * intensity;
     final caustic =
-        (bottomSheenOpacity ?? (selected ? 0.18 : (elevated ? 0.15 : 0.11))) *
+        (bottomSheenOpacity ?? (selected ? 0.20 : (elevated ? 0.18 : 0.14))) *
         intensity;
     Color layer(double alpha) => Color.alphaBlend(
       Colors.white.withValues(alpha: alpha.clamp(0.0, 1.0)),
@@ -174,7 +151,7 @@ abstract final class AppGlass {
       if (glowColor != null)
         BoxShadow(
           color: glowColor,
-          blurRadius: 28,
+          blurRadius: 18,
           spreadRadius: 0,
           blurStyle: BlurStyle.outer,
         )
@@ -185,15 +162,9 @@ abstract final class AppGlass {
           blurStyle: BlurStyle.outer,
         ),
       BoxShadow(
-        color: Colors.black.withValues(alpha: elevated ? 0.34 : 0.20),
-        blurRadius: elevated ? 12 : 10,
-        offset: const Offset(0, 4),
-        blurStyle: BlurStyle.outer,
-      ),
-      BoxShadow(
-        color: Colors.black.withValues(alpha: elevated ? 0.42 : 0.24),
-        blurRadius: elevated ? 34 : 22,
-        offset: Offset(0, elevated ? 16 : 10),
+        color: Colors.black.withValues(alpha: elevated ? 0.40 : 0.24),
+        blurRadius: elevated ? 20 : 14,
+        offset: Offset(0, elevated ? 8 : 5),
         blurStyle: BlurStyle.outer,
       ),
     ];
@@ -343,7 +314,7 @@ class _LiquidGlassOuterShadowPainter extends CustomPainter {
       ..addRRect(rrect);
 
     canvas.save();
-    canvas.clipPath(clipPath);
+    canvas.clipPath(clipPath, doAntiAlias: false);
 
     void drawShadow(Color color, double blurRadius, Offset offset) {
       final paint = Paint()
@@ -372,17 +343,10 @@ class _LiquidGlassOuterShadowPainter extends CustomPainter {
 
     drawShadow(
       Colors.black.withValues(
-        alpha: ((elevated ? 0.34 : 0.20) * intensity).clamp(0.0, 1.0),
+        alpha: ((elevated ? 0.44 : 0.28) * intensity).clamp(0.0, 1.0),
       ),
-      elevated ? 12 : 10,
-      const Offset(0, 4),
-    );
-    drawShadow(
-      Colors.black.withValues(
-        alpha: ((elevated ? 0.42 : 0.24) * intensity).clamp(0.0, 1.0),
-      ),
-      elevated ? 34 : 22,
-      Offset(0, elevated ? 16 : 10),
+      elevated ? 22 : 14,
+      Offset(0, elevated ? 9 : 6),
     );
 
     canvas.restore();
@@ -617,16 +581,124 @@ class PeekGlassBlurGate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final backdrop = BackdropFilter(
-      filter: filter,
-      child: const SizedBox.expand(),
-    );
+    final hasGroup = BackdropGroup.of(context) != null;
+    final backdrop = hasGroup
+        ? BackdropFilter.grouped(filter: filter, child: const SizedBox.expand())
+        : BackdropFilter(filter: filter, child: const SizedBox.expand());
     if (!pause) return backdrop;
     return AnimatedBuilder(
       animation: PeekSharedFlight.glassBlurSignals,
       builder: (context, child) =>
           PeekSharedFlight.glassBlurPaused ? const SizedBox.shrink() : child!,
       child: backdrop,
+    );
+  }
+}
+
+/// Pauses chrome backdrop blur during route flights, tab transitions, or explicit
+/// animations (e.g. sidebar collapse) and optionally staggers restore frames so
+/// multiple chrome panels do not re-compile/read back on the same settle tick.
+class PeekChromeBlurGate extends StatefulWidget {
+  const PeekChromeBlurGate({
+    super.key,
+    required this.filter,
+    this.paused = false,
+    this.restoreFrameDelay = 0,
+    this.backdropGroupKey,
+  });
+
+  final ImageFilter filter;
+  final bool paused;
+  final int restoreFrameDelay;
+  final BackdropKey? backdropGroupKey;
+
+  @override
+  State<PeekChromeBlurGate> createState() => _PeekChromeBlurGateState();
+}
+
+class _PeekChromeBlurGateState extends State<PeekChromeBlurGate> {
+  late bool _blurVisible;
+  int _restoreEpoch = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    PeekSharedFlight.glassBlurSignals.addListener(_handleSignal);
+    _blurVisible = !(widget.paused || PeekSharedFlight.glassBlurPaused);
+  }
+
+  @override
+  void didUpdateWidget(covariant PeekChromeBlurGate oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.paused != widget.paused) {
+      _syncVisibility(fromBuild: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _restoreEpoch++;
+    PeekSharedFlight.glassBlurSignals.removeListener(_handleSignal);
+    super.dispose();
+  }
+
+  void _handleSignal() => _syncVisibility(fromBuild: false);
+
+  void _syncVisibility({required bool fromBuild}) {
+    if (!mounted) return;
+    final isPaused = widget.paused || PeekSharedFlight.glassBlurPaused;
+    if (isPaused) {
+      _restoreEpoch++;
+      if (_blurVisible) {
+        if (fromBuild) {
+          _blurVisible = false;
+        } else {
+          setState(() => _blurVisible = false);
+        }
+      }
+      return;
+    }
+
+    if (_blurVisible) return;
+    if (AppMotion.isTest || widget.restoreFrameDelay <= 0) {
+      _restoreEpoch++;
+      if (fromBuild) {
+        _blurVisible = true;
+      } else {
+        setState(() => _blurVisible = true);
+      }
+      return;
+    }
+
+    final epoch = ++_restoreEpoch;
+    void schedule(int remaining) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted ||
+            epoch != _restoreEpoch ||
+            widget.paused ||
+            PeekSharedFlight.glassBlurPaused) {
+          return;
+        }
+        if (remaining <= 1) {
+          setState(() => _blurVisible = true);
+        } else {
+          schedule(remaining - 1);
+        }
+      });
+    }
+
+    schedule(widget.restoreFrameDelay);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_blurVisible) {
+      return const SizedBox.shrink();
+    }
+    return BackdropFilter(
+      backdropGroupKey: widget.backdropGroupKey,
+      filter: widget.filter,
+      child: const SizedBox.expand(),
     );
   }
 }

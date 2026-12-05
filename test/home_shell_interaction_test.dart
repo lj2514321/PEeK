@@ -616,6 +616,84 @@ void main() {
   );
 
   testWidgets(
+    'retries subpath server health endpoint with appendPath and refreshes failed home feed',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final subpathAccount = AuthenticatedServer(
+        server: DiscoveredServer(
+          kind: ServerKind.emby,
+          name: '子路径服务器',
+          version: '4.8.0.0',
+          serverId: 'server-subpath',
+          apiBaseUri: Uri.parse('http://192.168.1.20:8096/emby'),
+        ),
+        userId: 'user-id',
+        userName: 'Alex',
+        deviceId: 'device-id',
+        accessToken: 'secret-token',
+      );
+      final library = _ShellLibraryService();
+      final connectivity = ServerConnectivityCoordinator();
+      addTearDown(connectivity.dispose);
+      final probedUris = <Uri>[];
+      final fakeDio = Dio()
+        ..interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              probedUris.add(options.uri);
+              handler.resolve(
+                Response<Map<String, dynamic>>(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: const {'ServerName': '子路径服务器'},
+                ),
+              );
+            },
+          ),
+        );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            dioProvider.overrideWithValue(fakeDio),
+            serverAuthenticationProvider.overrideWithValue(
+              _ShellAuthenticationService(subpathAccount),
+            ),
+            mediaLibraryProvider.overrideWithValue(library),
+            serverConnectivityProvider.overrideWithValue(connectivity),
+            searchHistoryStoreProvider.overrideWithValue(
+              MemorySearchHistoryStore(),
+            ),
+            playbackSettingsStoreProvider.overrideWithValue(
+              MemoryPlaybackSettingsStore(),
+            ),
+          ],
+          child: const EmbyPlayerApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      connectivity.reportOffline();
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('server-offline-retry-btn')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('server-offline-retry-btn')));
+      await tester.pumpAndSettle();
+
+      expect(probedUris, isNotEmpty);
+      expect(probedUris.single.path, '/emby/System/Info/Public');
+      expect(find.byKey(const ValueKey('server-offline-banner')), findsNothing);
+    },
+  );
+
+  testWidgets(
     'logs out active session and acknowledges expiry event when sessionExpiryProvider fires',
     (tester) async {
       tester.view.physicalSize = const Size(1280, 800);
@@ -656,6 +734,108 @@ void main() {
       expect(find.text('登录已失效，请重新登录服务器。'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'floats top command bar over full-bleed scrolling content without clipping seam',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final account = _account();
+      final authService = _ShellAuthenticationService(account);
+      final library = _HeroShellLibraryService();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            serverAuthenticationProvider.overrideWithValue(authService),
+            mediaLibraryProvider.overrideWithValue(library),
+            searchHistoryStoreProvider.overrideWithValue(
+              MemorySearchHistoryStore(),
+            ),
+            playbackSettingsStoreProvider.overrideWithValue(
+              MemoryPlaybackSettingsStore(),
+            ),
+          ],
+          child: const EmbyPlayerApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final topBarFinder = find.byKey(const ValueKey('top-command-bar'));
+      final pageViewFinder = find.byKey(const ValueKey('main-page-view'));
+      final heroFinder = find.byKey(const ValueKey('home-hero'));
+      expect(topBarFinder, findsOneWidget);
+      expect(pageViewFinder, findsOneWidget);
+      expect(heroFinder, findsOneWidget);
+
+      expect(
+        tester.getTopLeft(pageViewFinder).dy,
+        tester.getTopLeft(topBarFinder).dy,
+      );
+      expect(tester.getSize(topBarFinder).height, 54.0);
+      expect(tester.getTopLeft(heroFinder).dy, greaterThanOrEqualTo(58.0));
+
+      final scrollViewFinder = find.byKey(
+        const PageStorageKey('authenticated-home-scroll-view'),
+      );
+      final scrollable = Scrollable.of(tester.element(heroFinder));
+      scrollable.position.jumpTo(180.0);
+      await tester.pumpAndSettle();
+
+      expect(scrollViewFinder, findsOneWidget);
+      expect(tester.getTopLeft(heroFinder).dy, lessThan(54.0));
+      expect(tester.takeException(), isNull);
+    },
+  );
+}
+
+class _HeroShellLibraryService extends _ShellLibraryService {
+  @override
+  Future<List<MediaItem>> getRecommendations(
+    AuthenticatedServer account, {
+    int limit = 6,
+    bool forceRefresh = false,
+  }) async => const [
+    MediaItem(
+      id: 'hero-1',
+      name: 'Hero Odyssey',
+      kind: MediaItemKind.movie,
+      productionYear: 2026,
+    ),
+  ];
+
+  @override
+  Future<List<MediaItem>> getLatestMovies(
+    AuthenticatedServer account, {
+    int limit = 18,
+    String? parentId,
+    bool forceRefresh = false,
+  }) async => [
+    for (var i = 0; i < 8; i++)
+      MediaItem(
+        id: 'movie-$i',
+        name: 'Movie $i',
+        kind: MediaItemKind.movie,
+        productionYear: 2020 + i,
+      ),
+  ];
+
+  @override
+  Future<List<MediaItem>> getLatestEpisodes(
+    AuthenticatedServer account, {
+    int limit = 18,
+    bool forceRefresh = false,
+  }) async => [
+    for (var i = 0; i < 8; i++)
+      MediaItem(
+        id: 'ep-$i',
+        name: 'Episode $i',
+        kind: MediaItemKind.episode,
+        seriesName: 'Series $i',
+      ),
+  ];
 }
 
 class _ShellAuthenticationService extends ServerAuthenticationService {

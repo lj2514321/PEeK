@@ -10,6 +10,7 @@ import 'package:embyplayer/src/features/details/presentation/media_detail_page.d
 import 'package:embyplayer/src/features/servers/data/media_library_service.dart';
 import 'package:embyplayer/src/core/domain/media_item.dart';
 import 'package:embyplayer/src/core/domain/server.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -419,16 +420,263 @@ void main() {
       await tester.pumpAndSettle();
     },
   );
+
+  testWidgets(
+    'keeps primary item details visible when similar recommendations fail',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            mediaLibraryProvider.overrideWithValue(
+              _FakeDetailService(
+                similarError: const MediaLibraryException('媒体服务器响应超时，请稍后重试。'),
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.dark(),
+            home: MediaDetailPage(account: account, initialItem: item),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('示例电影'), findsWidgets);
+      expect(find.text('剧情简介'), findsOneWidget);
+      expect(find.text('相似推荐暂时无法读取：媒体服务器响应超时，请稍后重试。'), findsOneWidget);
+      expect(find.text('重新读取'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'renders primary details, cast, and collection items and allows scrolling/tapping while getSimilar is pending',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final similarCompleter = Completer<List<MediaItem>>();
+      final service = _FakeDetailService(similarCompleter: similarCompleter)
+        ..collections = const [
+          MediaItem(
+            id: 'boxset-matrix',
+            name: '黑客帝国（系列）',
+            kind: MediaItemKind.folder,
+          ),
+        ]
+        ..collectionItems = const [
+          MediaItem(
+            id: 'movie-id',
+            name: '示例电影',
+            kind: MediaItemKind.movie,
+            productionYear: 2026,
+          ),
+          MediaItem(
+            id: 'movie-2',
+            name: '黑客帝国 2',
+            kind: MediaItemKind.movie,
+            productionYear: 2003,
+          ),
+        ];
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [mediaLibraryProvider.overrideWithValue(service)],
+          child: MaterialApp(
+            theme: AppTheme.dark(),
+            home: MediaDetailPage(account: account, initialItem: item),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      // Primary details, cast, and collection items are already rendered while getSimilar is pending.
+      expect(find.text('示例电影'), findsWidgets);
+      expect(find.text('一段用于验证详情页布局的电影简介。'), findsWidgets);
+      expect(find.text('所属合集 · 黑客帝国（系列）'), findsOneWidget);
+      expect(find.text('黑客帝国 2'), findsOneWidget);
+      expect(find.text('示例演员'), findsOneWidget);
+      expect(find.text('相似推荐'), findsNothing);
+
+      // Mouse wheel scroll works immediately because below-hero sections already populate scroll extent.
+      final scrollView = tester.widget<CustomScrollView>(
+        find.byType(CustomScrollView).first,
+      );
+      final controller = scrollView.controller!;
+      expect(controller.position.maxScrollExtent, greaterThan(0));
+
+      await tester.sendEventToBinding(
+        const PointerScrollEvent(
+          position: Offset(640, 400),
+          scrollDelta: Offset(0, 240),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 220));
+      expect(controller.offset, greaterThan(0));
+
+      // Scroll back up cleanly and tap interactive controls while getSimilar is still in flight.
+      controller.jumpTo(0);
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('detail-favorite-button')));
+      await tester.pump();
+      expect(service.favoriteValue, isTrue);
+
+      similarCompleter.complete(const [
+        MediaItem(
+          id: 'similar-id',
+          name: '推荐电影',
+          kind: MediaItemKind.movie,
+          productionYear: 2025,
+        ),
+      ]);
+      await tester.pumpAndSettle();
+
+      expect(find.text('相似推荐'), findsOneWidget);
+      expect(find.text('推荐电影'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'preserves user favorite toggle made before slow getItem completes',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final itemCompleter = Completer<MediaItem>();
+      final service = _FakeDetailService(itemCompleter: itemCompleter);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [mediaLibraryProvider.overrideWithValue(service)],
+          child: MaterialApp(
+            theme: AppTheme.dark(),
+            home: MediaDetailPage(account: account, initialItem: item),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(find.byKey(const ValueKey('detail-favorite-button')));
+      await tester.pump();
+      expect(service.favoriteValue, isTrue);
+      expect(find.widgetWithText(OutlinedButton, '已收藏'), findsOneWidget);
+
+      itemCompleter.complete(
+        const MediaItem(
+          id: 'movie-id',
+          name: '示例电影',
+          kind: MediaItemKind.movie,
+          overview: '慢速返回但保留用户本地切换。',
+          favorite: false,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('慢速返回但保留用户本地切换。'), findsWidgets);
+      expect(find.widgetWithText(OutlinedButton, '已收藏'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'starts fetching during route transition without rebuilding mid-flight, then commits on settle',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final previousIsTest = AppMotion.debugOverrideIsTest;
+      AppMotion.debugOverrideIsTest = false;
+      addTearDown(() => AppMotion.debugOverrideIsTest = previousIsTest);
+
+      final itemCompleter = Completer<MediaItem>();
+      final similarCompleter = Completer<List<MediaItem>>();
+      final service = _FakeDetailService(
+        itemCompleter: itemCompleter,
+        similarCompleter: similarCompleter,
+      );
+      final navigatorKey = GlobalKey<NavigatorState>();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [mediaLibraryProvider.overrideWithValue(service)],
+          child: MaterialApp(
+            theme: AppTheme.dark(),
+            navigatorKey: navigatorKey,
+            home: const Scaffold(body: SizedBox.expand()),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      unawaited(
+        navigatorKey.currentState!.push(
+          PeekSpatialPageRoute<void>(
+            forceTransitionInTest: true,
+            originRect: const Rect.fromLTWH(140, 220, 160, 240),
+            destination: (size) => DetailHeroLayout.of(size).posterRect,
+            sharedPoster: const ColoredBox(color: Color(0xFF3366AA)),
+            transitionDuration: const Duration(milliseconds: 440),
+            reverseTransitionDuration: const Duration(milliseconds: 340),
+            builder: (_) =>
+                MediaDetailPage(account: account, initialItem: item),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      // Network request started immediately on push instead of waiting 440ms.
+      expect(service.getItemCalls, 1);
+
+      // Even if getItem returns mid-flight, UI waits for transition settle so it causes 0 mid-flight rebuilds.
+      itemCompleter.complete(
+        const MediaItem(
+          id: 'movie-id',
+          name: '示例电影',
+          kind: MediaItemKind.movie,
+          overview: '早拉取晚落位简介。',
+          people: [MediaPerson(id: 'person-id', name: '示例演员', type: 'Actor')],
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('早拉取晚落位简介。'), findsNothing);
+
+      // Once route animation completes and one post-frame runs, details appear immediately even with slow similar.
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
+      expect(find.text('早拉取晚落位简介。'), findsWidgets);
+      expect(find.text('示例演员'), findsOneWidget);
+
+      similarCompleter.complete(const []);
+      await tester.pump();
+    },
+  );
 }
 
 class _FakeDetailService extends MediaLibraryService {
-  _FakeDetailService() : super(Dio());
+  _FakeDetailService({
+    this.similarError,
+    this.itemCompleter,
+    this.similarCompleter,
+  }) : super(Dio());
 
   bool? favoriteValue;
   bool? playedValue;
+  int getItemCalls = 0;
   final requestedPersonIds = <String>[];
   List<MediaItem> collections = const [];
   List<MediaItem> collectionItems = const [];
+  final MediaLibraryException? similarError;
+  final Completer<MediaItem>? itemCompleter;
+  final Completer<List<MediaItem>>? similarCompleter;
 
   @override
   Future<MediaPage> getItems(
@@ -487,6 +735,10 @@ class _FakeDetailService extends MediaLibraryService {
     String itemId, {
     bool forceRefresh = false,
   }) async {
+    getItemCalls++;
+    if (itemCompleter != null) {
+      return itemCompleter!.future;
+    }
     if (itemId == 'series-id') {
       return const MediaItem(
         id: 'series-id',
@@ -553,6 +805,12 @@ class _FakeDetailService extends MediaLibraryService {
     int limit = 12,
     bool forceRefresh = false,
   }) async {
+    if (similarCompleter != null) {
+      return similarCompleter!.future;
+    }
+    if (similarError != null) {
+      throw similarError!;
+    }
     return const [
       MediaItem(
         id: 'similar-id',

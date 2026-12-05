@@ -599,6 +599,40 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets(
+      'PeekSubpageTopBar fires onBack once on left edge tap and once on icon center tap',
+      (tester) async {
+        var backCount = 0;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.dark(),
+            home: Scaffold(
+              body: Stack(
+                children: [
+                  PeekSubpageTopBar(
+                    title: 'Top Bar Test',
+                    backButtonKey: const ValueKey('top-bar-back'),
+                    onBack: () => backCount++,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Tap inside the 8 px left margin dead-zone that used to miss IconButton.
+        await tester.tapAt(const Offset(4, 27));
+        await tester.pump();
+        expect(backCount, 1);
+
+        // Tap directly on the center of the IconButton — must not double-fire.
+        await tester.tap(find.byKey(const ValueKey('top-bar-back')));
+        await tester.pump();
+        expect(backCount, 2);
+      },
+    );
   });
 }
 

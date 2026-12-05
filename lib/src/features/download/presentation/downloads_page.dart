@@ -1,4 +1,5 @@
 import 'package:embyplayer/src/app/app_routes.dart';
+import 'package:embyplayer/src/core/presentation/app_chrome.dart';
 import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/core/domain/media_item.dart';
 import 'package:embyplayer/src/core/domain/playback_plan.dart';
@@ -108,13 +109,14 @@ class _DownloadsPageState extends State<DownloadsPage>
 
         final compact = MediaQuery.sizeOf(context).width < 720;
         final horizontalPadding = PeekPageSpacing.horizontal(context);
+        final topInset = ShellChromeInsets.topOf(context);
 
         return Scaffold(
           backgroundColor: Colors.transparent,
           body: Padding(
             padding: EdgeInsets.fromLTRB(
               horizontalPadding,
-              24,
+              24 + topInset,
               horizontalPadding,
               24,
             ),

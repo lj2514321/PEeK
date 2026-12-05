@@ -161,6 +161,10 @@ class _MediaArtwork extends StatelessWidget {
       uri: item.imageUri,
       headers: item.imageHeaders,
       kind: PeekMediaImageKind.poster,
+      memCacheWidth: 320,
+      fadeInDuration: Duration.zero,
+      fadeOutDuration: Duration.zero,
+      budgeted: true,
       fit: BoxFit.cover,
       placeholderIcon: mediaKindIcon(item.kind),
     );

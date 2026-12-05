@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui';
 
 import 'package:embyplayer/src/app/app_routes.dart';
 import 'package:embyplayer/src/core/presentation/app_glass.dart';
@@ -434,42 +433,43 @@ class _SearchDropdownOverlay extends StatelessWidget {
       child: Container(color: Colors.black.withValues(alpha: 0.16)),
     );
 
-    final panel = ClipRRect(
-      borderRadius: AppRadius.borderRadius,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(
-          sigmaX: AppGlass.blurImmersive,
-          sigmaY: AppGlass.blurImmersive,
-        ),
-        child: Container(
-          key: const ValueKey('search-dropdown-panel'),
-          constraints: BoxConstraints(maxHeight: maxPanelHeight),
-          decoration: BoxDecoration(
-            color: AppColors.searchPanelSurface.withValues(alpha: 0x8A / 255),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                Colors.white.withValues(alpha: 0.24),
-                Colors.white.withValues(alpha: 0.08),
-              ],
-            ),
-            borderRadius: AppRadius.borderRadius,
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.36),
-              width: 1.2,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.42),
-                blurRadius: 36,
-                offset: const Offset(0, 16),
+    final panel = ConstrainedBox(
+      key: const ValueKey('search-dropdown-panel'),
+      constraints: BoxConstraints(maxHeight: maxPanelHeight),
+      child: LiquidGlassShadow(
+        radius: AppRadius.capsule,
+        elevated: true,
+        child: ClipRRect(
+          borderRadius: AppRadius.borderRadius,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: BackdropFilter(
+                  filter: AppGlass.liquidFilter(AppGlass.blurImmersive),
+                  child: const SizedBox.expand(),
+                ),
+              ),
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: AppRadius.borderRadius,
+                    gradient: AppGlass.liquidMeniscusGradient(
+                      tint: AppColors.searchPanelSurface.withValues(
+                        alpha: 0.36,
+                      ),
+                      elevated: true,
+                    ),
+                  ),
+                ),
+              ),
+              Material(
+                color: Colors.transparent,
+                child: _buildContent(context, query),
+              ),
+              const Positioned.fill(
+                child: LiquidGlassRim(radius: AppRadius.capsule),
               ),
             ],
-          ),
-          child: Material(
-            color: Colors.transparent,
-            child: _buildContent(context, query),
           ),
         ),
       ),

@@ -83,13 +83,46 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(position.pixels, greaterThan(0.0));
 
-    // Rapid reverse scroll: should instantly reverse target without getting stuck
+    // Rapid reverse scroll: should immediately re-anchor target and settle cleanly.
     position.pointerScroll(-120.0);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 200));
 
     // Settle back to start
     expect(position.pixels, 0.0);
+
+    controller.dispose();
+  });
+
+  testWidgets('glides smoothly across at least 12 frames on a single wheel notch', (
+    tester,
+  ) async {
+    final controller = await _pumpScrollable(tester, itemCount: 200);
+    final position = controller.position as SmoothScrollPosition;
+
+    const notch = 266.0;
+    final expected = notch * position.scrollSpeedMultiplier;
+    position.pointerScroll(notch);
+
+    final pixels = <double>[position.pixels];
+    for (var frame = 0; frame < 12; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      pixels.add(position.pixels);
+    }
+
+    // At 6 frames (~96ms), the glide should be well underway yet under 80% complete.
+    expect(pixels[6], greaterThan(0.0));
+    expect(pixels[6], lessThan(expected * 0.80));
+
+    // Every frame in the first 12 frames must advance monotonically without stalls.
+    for (var i = 1; i < pixels.length; i++) {
+      expect(pixels[i], greaterThan(pixels[i - 1]));
+    }
+
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(position.pixels, closeTo(expected, 0.001));
 
     controller.dispose();
   });

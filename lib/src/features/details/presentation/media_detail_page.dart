@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:embyplayer/src/app/app_providers.dart';
 import 'package:embyplayer/src/app/app_routes.dart';
+import 'package:embyplayer/src/core/diagnostics/interaction_trace_log.dart';
 import 'package:embyplayer/src/core/domain/media_item.dart';
 import 'package:embyplayer/src/core/domain/media_library_exception.dart';
 import 'package:embyplayer/src/core/domain/server.dart';
@@ -57,7 +58,14 @@ class _MediaDetailPageState extends ConsumerState<MediaDetailPage> {
     false,
   );
   ValueNotifier<double>? _flightScrollOffset;
-  bool _hydrated = false;
+  bool _loadStarted = false;
+  bool _loadingInFlight = false;
+  int _loadGeneration = 0;
+  bool _favoriteDirty = false;
+  bool _playedDirty = false;
+  final Completer<void> _uiReadyCompleter = Completer<void>();
+  final Object _traceToken = Object();
+  final Stopwatch _traceWatch = Stopwatch();
   Animation<double>? _routeAnimation;
   AnimationStatusListener? _routeStatusListener;
   Timer? _hydrationFallbackTimer;
@@ -70,6 +78,57 @@ class _MediaDetailPageState extends ConsumerState<MediaDetailPage> {
     }
     _selectedSeasonNumber = widget.initialItem.parentIndexNumber ?? 1;
     _scrollController.addListener(_onScroll);
+    if (!widget.isWarmup && InteractionTraceLog.instance.isEnabled) {
+      _traceWatch.start();
+      InteractionTraceLog.instance.registerDetailSession(
+        _traceToken,
+        _buildTraceSnapshot,
+      );
+      InteractionTraceLog.instance.record('detail_init', {
+        'itemId': widget.initialItem.id,
+        'kind': widget.initialItem.kind.name,
+        'hasInitialOverview':
+            widget.initialItem.overview != null &&
+            widget.initialItem.overview!.isNotEmpty,
+        'initialPeopleCount': widget.initialItem.people.length,
+      });
+    }
+  }
+
+  Map<String, Object?> _buildTraceSnapshot() {
+    final route = ModalRoute.of(context);
+    final anim = route?.animation;
+    final hasClients =
+        _scrollController.hasClients && _scrollController.positions.length == 1;
+    final pos = hasClients ? _scrollController.position : null;
+    return {
+      'itemId': _item.id,
+      'loadingDetails': _loadingDetails,
+      'loadingInFlight': _loadingInFlight,
+      'uiReady': _uiReadyCompleter.isCompleted,
+      'routeOffstage': route?.offstage,
+      'routeIsCurrent': route?.isCurrent,
+      'animStatus': anim?.status.name,
+      if (anim != null) 'animValue': (anim.value * 1000).round() / 1000.0,
+      'hasScrollClients': hasClients,
+      if (pos != null) 'scrollOffset': pos.pixels.round(),
+      if (pos != null) 'maxScrollExtent': pos.maxScrollExtent.round(),
+      if (pos != null) 'viewportHeight': pos.viewportDimension.round(),
+      'peopleCount': _item.people.length,
+      'collectionCount': _collections.length,
+      'collectionItemsCount': _collectionItems.length,
+      'similarCount': _similarItems.length,
+      'episodesCount': _episodes.length,
+      'hasDetailError': _detailError != null,
+    };
+  }
+
+  void _trace(String event, [Map<String, Object?> fields = const {}]) {
+    if (widget.isWarmup || !InteractionTraceLog.instance.isEnabled) return;
+    InteractionTraceLog.instance.record(event, {
+      'elapsedMs': _traceWatch.elapsedMilliseconds,
+      ...fields,
+    });
   }
 
   @override
@@ -81,41 +140,77 @@ class _MediaDetailPageState extends ConsumerState<MediaDetailPage> {
 
   void _subscribeRouteAnimation() {
     if (widget.isWarmup ||
-        _hydrated ||
         (widget.initialItem.kind == MediaItemKind.person &&
             widget.account != null)) {
       return;
     }
 
+    // Start network fetches immediately so slow secondary endpoints do not add
+    // another ~460 ms of transition wait before work even begins; UI commits
+    // wait on `_uiReadyCompleter` so the 440 ms route flight stays untouched.
+    if (!_loadStarted) {
+      _loadStarted = true;
+      _syncSpatialAmbient();
+      unawaited(_loadDetails());
+    }
+
+    if (_uiReadyCompleter.isCompleted) {
+      return;
+    }
+
     if (AppMotion.isTest) {
-      _scheduleHydration();
+      _markUiReady(reason: 'isTest');
       return;
     }
 
     final modalRoute = ModalRoute.of(context);
     final animation = modalRoute?.animation;
-    if (animation == null || animation.isCompleted) {
-      _scheduleHydration();
+    final isOffstage = modalRoute?.offstage ?? false;
+    _trace('detail_route_sub', {
+      'offstage': isOffstage,
+      'animStatus': animation?.status.name,
+      if (animation != null)
+        'animValue': (animation.value * 1000).round() / 1000.0,
+      'hasSharedFlight': PeekSharedFlight.routeAnimationOf(context) != null,
+    });
+    // Flutter builds pushed routes offstage on frame 0 with `animation` bound
+    // to `kAlwaysCompleteAnimation` for Hero layout measurement; wait until
+    // the real transition finishes rather than treating frame 0 as settled.
+    if (animation == null || (!isOffstage && animation.isCompleted)) {
+      _markUiReady(reason: animation == null ? 'no_anim' : 'already_completed');
       return;
     }
 
     if (_routeAnimation == null) {
       _routeAnimation = animation;
       _routeStatusListener = (status) {
-        if (status == AnimationStatus.completed) {
+        if (status == AnimationStatus.completed &&
+            !(ModalRoute.of(context)?.offstage ?? false)) {
           _cleanRouteListener();
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _scheduleHydration();
+            if (mounted) _markUiReady(reason: 'anim_completed');
           });
         }
       };
       animation.addStatusListener(_routeStatusListener!);
 
+      if (isOffstage) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || _uiReadyCompleter.isCompleted) return;
+          final currentRoute = ModalRoute.of(context);
+          final currentAnim = currentRoute?.animation;
+          if (currentAnim == null ||
+              (!(currentRoute?.offstage ?? false) && currentAnim.isCompleted)) {
+            _markUiReady(reason: 'post_frame_ready');
+          }
+        });
+      }
+
       _hydrationFallbackTimer?.cancel();
       _hydrationFallbackTimer = Timer(const Duration(milliseconds: 520), () {
-        if (mounted && !_hydrated) {
+        if (mounted && !_uiReadyCompleter.isCompleted) {
           _cleanRouteListener();
-          _scheduleHydration();
+          _markUiReady(reason: 'fallback_timer');
         }
       });
     }
@@ -131,12 +226,16 @@ class _MediaDetailPageState extends ConsumerState<MediaDetailPage> {
     }
   }
 
-  void _scheduleHydration() {
-    if (_hydrated || !mounted) return;
-    _hydrated = true;
+  void _markUiReady({String reason = 'unknown'}) {
+    final wasCompleted = _uiReadyCompleter.isCompleted;
     _cleanRouteListener();
-    _syncSpatialAmbient();
-    unawaited(_loadDetails());
+    if (!wasCompleted) {
+      _uiReadyCompleter.complete();
+      _trace('detail_ui_ready', {'reason': reason});
+    }
+    if (mounted) {
+      _syncSpatialAmbient();
+    }
   }
 
   void _syncSpatialAmbient() {
@@ -158,12 +257,28 @@ class _MediaDetailPageState extends ConsumerState<MediaDetailPage> {
         _showScrolledTitleNotifier.value = show;
       }
       _flightScrollOffset?.value = offset;
+      if (!widget.isWarmup &&
+          InteractionTraceLog.instance.isEnabled &&
+          _scrollController.positions.length == 1) {
+        InteractionTraceLog.instance.recordScrollOffset(
+          offset,
+          _scrollController.position.maxScrollExtent,
+        );
+      }
     }
   }
 
   @override
   void dispose() {
+    _trace('detail_dispose');
+    if (!widget.isWarmup) {
+      InteractionTraceLog.instance.unregisterDetailSession(_traceToken);
+    }
+    _traceWatch.stop();
     _cleanRouteListener();
+    if (!_uiReadyCompleter.isCompleted) {
+      _uiReadyCompleter.complete();
+    }
     _showScrolledTitleNotifier.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -192,86 +307,258 @@ class _MediaDetailPageState extends ConsumerState<MediaDetailPage> {
   }) async {
     final account = widget.account;
     if (account == null || _item.isLocal) return;
-    if (_loadingDetails && !force) return;
-    setState(() {
-      _loadingDetails = true;
-      _detailError = null;
-      _similarError = null;
+    if (_loadingInFlight && !force && !forceRefresh) return;
+
+    final gen = ++_loadGeneration;
+    _loadingInFlight = true;
+    _trace('detail_load_start', {
+      'gen': gen,
+      'forceRefresh': forceRefresh,
+      'uiReady': _uiReadyCompleter.isCompleted,
     });
-    final service = ref.read(mediaLibraryProvider);
-    try {
-      final detailsFuture = service.getItem(
-        account,
-        widget.initialItem.id,
-        forceRefresh: forceRefresh,
-      );
-      final similarFuture =
-          _item.kind == MediaItemKind.movie ||
-              _item.kind == MediaItemKind.series
-          ? service.getSimilar(account, _item.id)
-          : Future.value(const <MediaItem>[]);
+    if (forceRefresh) {
+      _favoriteDirty = false;
+      _playedDirty = false;
+    }
 
-      final episodesFuture = _isSeriesOrSeason
-          ? service.getEpisodesForSeries(
-              account,
-              seriesId: _item.seriesId ?? _item.id,
-              forceRefresh: forceRefresh,
-            )
-          : Future.value(const <MediaItem>[]);
-
-      final collectionsFuture = !_item.isLocal
-          ? service.getCollectionsForItem(
-              account,
-              widget.initialItem.id,
-              forceRefresh: forceRefresh,
-            )
-          : Future.value(const <MediaItem>[]);
-
-      final details = await detailsFuture;
-      final similar = await similarFuture;
-      final episodes = await episodesFuture;
-      final collections = await collectionsFuture;
-
-      List<MediaItem> collectionItems = const [];
-      if (collections.isNotEmpty) {
-        try {
-          collectionItems = await service.getCollectionItems(
-            account,
-            collections.first.id,
-            forceRefresh: forceRefresh,
-          );
-        } catch (error) {
-          debugPrint('[detail] load collection items failed: $error');
-        }
+    var pendingNetwork = 0;
+    if (_uiReadyCompleter.isCompleted) {
+      if (mounted) {
+        setState(() {
+          _loadingDetails = true;
+          _detailError = null;
+          _similarError = null;
+        });
       }
+    } else {
+      unawaited(
+        _uiReadyCompleter.future.then((_) {
+          if (!mounted || gen != _loadGeneration) return;
+          if (pendingNetwork > 0 && !_loadingDetails) {
+            setState(() {
+              _loadingDetails = true;
+              _detailError = null;
+              _similarError = null;
+            });
+          }
+        }),
+      );
+    }
 
-      if (!mounted) return;
-      setState(() {
-        _item = details;
-        if (details.mediaSources.isNotEmpty) {
-          if (_selectedMediaSourceId == null ||
-              details.mediaSources.every(
-                (s) => s.id != _selectedMediaSourceId,
-              )) {
-            _selectedMediaSourceId = details.mediaSources.first.id;
+    final service = ref.read(mediaLibraryProvider);
+    final itemId = widget.initialItem.id;
+    final initialKind = _item.kind;
+    final seriesId = _item.seriesId ?? _item.id;
+    final isSeriesOrSeason = _isSeriesOrSeason;
+
+    Future<void> loadPrimary() async {
+      pendingNetwork++;
+      try {
+        final details = await service.getItem(
+          account,
+          itemId,
+          forceRefresh: forceRefresh,
+        );
+        pendingNetwork--;
+        _trace('detail_load_part', {
+          'part': 'primary',
+          'peopleCount': details.people.length,
+          'overviewLen': details.overview?.length ?? 0,
+        });
+        await _uiReadyCompleter.future;
+        if (!mounted || gen != _loadGeneration) return;
+        setState(() {
+          final effectiveFavorite = _favoriteDirty
+              ? _item.favorite
+              : details.favorite;
+          final effectivePlayed = _playedDirty ? _item.played : details.played;
+          final effectiveResume = _playedDirty && effectivePlayed
+              ? Duration.zero
+              : details.resumePosition;
+          _item = details.copyWith(
+            favorite: effectiveFavorite,
+            played: effectivePlayed,
+            resumePosition: effectiveResume,
+          );
+          _detailError = null;
+          if (details.mediaSources.isNotEmpty) {
+            if (_selectedMediaSourceId == null ||
+                details.mediaSources.every(
+                  (s) => s.id != _selectedMediaSourceId,
+                )) {
+              _selectedMediaSourceId = details.mediaSources.first.id;
+            }
           }
+        });
+        _syncSpatialAmbient();
+      } on MediaLibraryException catch (error) {
+        pendingNetwork--;
+        _trace('detail_load_part', {'part': 'primary', 'error': error.message});
+        await _uiReadyCompleter.future;
+        if (mounted && gen == _loadGeneration) {
+          setState(() => _detailError = error.message);
         }
-        _similarItems = similar;
-        _episodes = episodes;
-        _collections = collections;
-        _collectionItems = collectionItems;
-        if (episodes.isNotEmpty) {
-          final seasons = _availableSeasonNumbers;
-          if (!seasons.contains(_selectedSeasonNumber)) {
-            _selectedSeasonNumber = seasons.first;
+      } catch (error) {
+        pendingNetwork--;
+        _trace('detail_load_part', {'part': 'primary', 'error': '$error'});
+        debugPrint('[detail] load item failed: $error');
+      }
+    }
+
+    Future<void> loadEpisodes() async {
+      if (!isSeriesOrSeason) return;
+      pendingNetwork++;
+      try {
+        final episodes = await service.getEpisodesForSeries(
+          account,
+          seriesId: seriesId,
+          forceRefresh: forceRefresh,
+        );
+        pendingNetwork--;
+        _trace('detail_load_part', {
+          'part': 'episodes',
+          'count': episodes.length,
+        });
+        await _uiReadyCompleter.future;
+        if (!mounted || gen != _loadGeneration) return;
+        setState(() {
+          _episodes = episodes;
+          if (episodes.isNotEmpty) {
+            final seasons = _availableSeasonNumbers;
+            if (!seasons.contains(_selectedSeasonNumber)) {
+              _selectedSeasonNumber = seasons.first;
+            }
           }
+        });
+      } on MediaLibraryException catch (error) {
+        pendingNetwork--;
+        _trace('detail_load_part', {
+          'part': 'episodes',
+          'error': error.message,
+        });
+        if (error.authenticationExpired) {
+          await _uiReadyCompleter.future;
+          if (mounted && gen == _loadGeneration) {
+            setState(() => _detailError = error.message);
+          }
+          return;
+        }
+        debugPrint('[detail] load episodes failed: $error');
+      } catch (error) {
+        pendingNetwork--;
+        _trace('detail_load_part', {'part': 'episodes', 'error': '$error'});
+        debugPrint('[detail] load episodes failed: $error');
+      }
+    }
+
+    Future<void> loadCollections() async {
+      if (_item.isLocal) return;
+      pendingNetwork++;
+      List<MediaItem> collections = const [];
+      try {
+        collections = await service.getCollectionsForItem(
+          account,
+          itemId,
+          forceRefresh: forceRefresh,
+        );
+      } catch (error) {
+        pendingNetwork--;
+        _trace('detail_load_part', {'part': 'collections', 'error': '$error'});
+        debugPrint('[detail] load collections failed: $error');
+        return;
+      }
+      pendingNetwork--;
+      _trace('detail_load_part', {
+        'part': 'collections',
+        'count': collections.length,
+      });
+
+      await _uiReadyCompleter.future;
+      if (!mounted || gen != _loadGeneration) return;
+      setState(() {
+        _collections = collections;
+        if (collections.isEmpty) {
+          _collectionItems = const [];
         }
       });
-      _syncSpatialAmbient();
-    } on MediaLibraryException catch (error) {
-      if (mounted) setState(() => _detailError = error.message);
+
+      if (collections.isEmpty) return;
+      pendingNetwork++;
+      try {
+        final collectionItems = await service.getCollectionItems(
+          account,
+          collections.first.id,
+          forceRefresh: forceRefresh,
+        );
+        pendingNetwork--;
+        _trace('detail_load_part', {
+          'part': 'collectionItems',
+          'count': collectionItems.length,
+        });
+        await _uiReadyCompleter.future;
+        if (!mounted || gen != _loadGeneration) return;
+        setState(() => _collectionItems = collectionItems);
+      } catch (error) {
+        pendingNetwork--;
+        _trace('detail_load_part', {
+          'part': 'collectionItems',
+          'error': '$error',
+        });
+        debugPrint('[detail] load collection items failed: $error');
+      }
+    }
+
+    Future<void> loadSimilar() async {
+      if (initialKind != MediaItemKind.movie &&
+          initialKind != MediaItemKind.series) {
+        return;
+      }
+      pendingNetwork++;
+      try {
+        final similar = await service.getSimilar(account, itemId);
+        pendingNetwork--;
+        _trace('detail_load_part', {
+          'part': 'similar',
+          'count': similar.length,
+        });
+        await _uiReadyCompleter.future;
+        if (!mounted || gen != _loadGeneration) return;
+        setState(() {
+          _similarItems = similar;
+          _similarError = null;
+        });
+      } catch (error) {
+        pendingNetwork--;
+        final message = error is MediaLibraryException
+            ? error.message
+            : '$error';
+        _trace('detail_load_part', {'part': 'similar', 'error': message});
+        debugPrint('[detail] load similar failed: $error');
+        await _uiReadyCompleter.future;
+        if (!mounted || gen != _loadGeneration) return;
+        setState(() {
+          if (_similarItems.isEmpty) {
+            _similarError = message;
+          }
+        });
+      }
+    }
+
+    try {
+      await Future.wait([
+        loadPrimary(),
+        loadEpisodes(),
+        loadCollections(),
+        loadSimilar(),
+      ]);
     } finally {
-      if (mounted) setState(() => _loadingDetails = false);
+      if (gen == _loadGeneration) {
+        _loadingInFlight = false;
+        if (mounted && _loadingDetails) {
+          setState(() => _loadingDetails = false);
+        }
+        _trace('detail_load_done', {'gen': gen});
+      }
     }
   }
 
@@ -280,6 +567,12 @@ class _MediaDetailPageState extends ConsumerState<MediaDetailPage> {
     bool fromBeginning = false,
     bool? forceExternalPlayer,
   }) async {
+    _trace('detail_action_tap', {
+      'action': forceExternalPlayer == true
+          ? 'play_external'
+          : (fromBeginning ? 'play_from_beginning' : 'play'),
+      'targetId': targetItem.id,
+    });
     var resolvedTarget = targetItem;
     if ((resolvedTarget.kind == MediaItemKind.series ||
             resolvedTarget.kind == MediaItemKind.season) &&
@@ -402,6 +695,7 @@ class _MediaDetailPageState extends ConsumerState<MediaDetailPage> {
     final account = widget.account;
     if (account == null || _item.isLocal) return;
     if (_updatingFavorite) return;
+    _trace('detail_action_tap', {'action': 'favorite'});
     final target = !_item.favorite;
     setState(() => _updatingFavorite = true);
     try {
@@ -409,7 +703,10 @@ class _MediaDetailPageState extends ConsumerState<MediaDetailPage> {
           .read(mediaLibraryProvider)
           .setFavorite(account, _item.id, favorite: target);
       if (!mounted) return;
-      setState(() => _item = _item.copyWith(favorite: target));
+      setState(() {
+        _item = _item.copyWith(favorite: target);
+        _favoriteDirty = true;
+      });
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(target ? '已加入收藏' : '已取消收藏')));
@@ -427,6 +724,7 @@ class _MediaDetailPageState extends ConsumerState<MediaDetailPage> {
     final account = widget.account;
     if (account == null || _item.isLocal) return;
     if (_updatingPlayed) return;
+    _trace('detail_action_tap', {'action': 'played'});
     final target = !_item.played;
     setState(() => _updatingPlayed = true);
     try {
@@ -434,12 +732,13 @@ class _MediaDetailPageState extends ConsumerState<MediaDetailPage> {
           .read(mediaLibraryProvider)
           .setPlayed(account, _item.id, played: target);
       if (!mounted) return;
-      setState(
-        () => _item = _item.copyWith(
+      setState(() {
+        _item = _item.copyWith(
           played: target,
           resumePosition: target ? Duration.zero : _item.resumePosition,
-        ),
-      );
+        );
+        _playedDirty = true;
+      });
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(target ? '已标记为已观看' : '已标记为未观看')));
@@ -708,33 +1007,40 @@ class _MediaDetailPageState extends ConsumerState<MediaDetailPage> {
                                     children: [
                                       if (_isSeriesOrSeason &&
                                           _episodes.isNotEmpty) ...[
-                                        EpisodePickerSection(
-                                          item: _item,
-                                          seasonNumbers:
-                                              _availableSeasonNumbers,
-                                          selectedSeason: _selectedSeasonNumber,
-                                          episodes: currentSeasonEpisodes,
-                                          planningEpisodeId: _planningEpisodeId,
-                                          onSelectSeason: (season) {
-                                            setState(
-                                              () => _selectedSeasonNumber =
-                                                  season,
-                                            );
-                                          },
-                                          onPlayEpisode: (ep) => _playItem(ep),
+                                        RepaintBoundary(
+                                          child: EpisodePickerSection(
+                                            item: _item,
+                                            seasonNumbers:
+                                                _availableSeasonNumbers,
+                                            selectedSeason:
+                                                _selectedSeasonNumber,
+                                            episodes: currentSeasonEpisodes,
+                                            planningEpisodeId:
+                                                _planningEpisodeId,
+                                            onSelectSeason: (season) {
+                                              setState(
+                                                () => _selectedSeasonNumber =
+                                                    season,
+                                              );
+                                            },
+                                            onPlayEpisode: (ep) =>
+                                                _playItem(ep),
+                                          ),
                                         ),
                                         const SizedBox(height: 32),
                                       ],
-                                      OverviewAndSpecsBento(
-                                        item: _item,
-                                        selectedMediaSourceId:
-                                            _selectedMediaSourceId,
-                                        onTapTag: _openTagWorks,
-                                        onSelectMediaSource: (id) {
-                                          setState(
-                                            () => _selectedMediaSourceId = id,
-                                          );
-                                        },
+                                      RepaintBoundary(
+                                        child: OverviewAndSpecsBento(
+                                          item: _item,
+                                          selectedMediaSourceId:
+                                              _selectedMediaSourceId,
+                                          onTapTag: _openTagWorks,
+                                          onSelectMediaSource: (id) {
+                                            setState(
+                                              () => _selectedMediaSourceId = id,
+                                            );
+                                          },
+                                        ),
                                       ),
                                     ],
                                   ),
@@ -747,19 +1053,23 @@ class _MediaDetailPageState extends ConsumerState<MediaDetailPage> {
                                     children: [
                                       if (_collections.isNotEmpty) ...[
                                         const SizedBox(height: 32),
-                                        CollectionSection(
-                                          key: _collectionSectionKey,
-                                          currentItem: _item,
-                                          collection: _collections.first,
-                                          items: _collectionItems,
-                                          onOpenItem: _openCollectionItem,
+                                        RepaintBoundary(
+                                          child: CollectionSection(
+                                            key: _collectionSectionKey,
+                                            currentItem: _item,
+                                            collection: _collections.first,
+                                            items: _collectionItems,
+                                            onOpenItem: _openCollectionItem,
+                                          ),
                                         ),
                                       ],
                                       if (_item.people.isNotEmpty) ...[
                                         const SizedBox(height: 32),
-                                        CastSection(
-                                          people: _item.people,
-                                          onOpen: _openPerson,
+                                        RepaintBoundary(
+                                          child: CastSection(
+                                            people: _item.people,
+                                            onOpen: _openPerson,
+                                          ),
                                         ),
                                       ],
                                     ],
@@ -773,9 +1083,11 @@ class _MediaDetailPageState extends ConsumerState<MediaDetailPage> {
                                     children: [
                                       if (_similarItems.isNotEmpty) ...[
                                         const SizedBox(height: 32),
-                                        SimilarSection(
-                                          items: _similarItems,
-                                          onOpen: _openSimilar,
+                                        RepaintBoundary(
+                                          child: SimilarSection(
+                                            items: _similarItems,
+                                            onOpen: _openSimilar,
+                                          ),
                                         ),
                                       ] else if (_similarError != null) ...[
                                         const SizedBox(height: 20),
@@ -808,7 +1120,10 @@ class _MediaDetailPageState extends ConsumerState<MediaDetailPage> {
                     DetailFloatingNavBar(
                       item: _item,
                       showTitle: showScrolledTitle,
-                      onBack: () => Navigator.of(context).pop(_item),
+                      onBack: () {
+                        _trace('detail_action_tap', {'action': 'back'});
+                        Navigator.of(context).pop(_item);
+                      },
                     ),
               ),
             ),

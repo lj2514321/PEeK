@@ -1,7 +1,30 @@
 import 'dart:math' as math;
 
+import 'package:embyplayer/src/core/diagnostics/interaction_trace_log.dart';
+import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
+
+/// Tracks whether any [SmoothScrollPosition] wheel/trackpad spring is actively
+/// moving on screen, even when [InteractionTraceLog] is compiled out.
+abstract final class PeekScrollMotion {
+  static int _activeCount = 0;
+
+  static bool get isActive => _activeCount > 0;
+
+  static void begin() {
+    _activeCount++;
+  }
+
+  static void end() {
+    if (_activeCount > 0) _activeCount--;
+  }
+
+  @visibleForTesting
+  static void resetForTesting() {
+    _activeCount = 0;
+  }
+}
 
 /// A [ScrollPositionWithSingleContext] that replaces Flutter's instant
 /// [pointerScroll] jump with a velocity-continuous spring.
@@ -71,14 +94,17 @@ class _SpringScrollActivity extends ScrollActivity {
        _velocity = 0.0,
        super(position) {
     _target = target;
+    _traceActive = true;
+    PeekScrollMotion.begin();
+    InteractionTraceLog.instance.beginScrollMotion();
     _ticker = position.context.vsync.createTicker(_tick);
     _ticker.start();
   }
 
   /// Spring stiffness (omega^2) and damping (2 * omega): critically damped, so
-  /// a notch glides to its target in ~150ms without overshooting, and a
-  /// reversal (spin the wheel the other way) settles in ~200ms.
-  static const double _omega = 32.0;
+  /// a notch glides smoothly over ~350–420ms without overshooting, while a
+  /// reversal re-anchors immediately and settles cleanly.
+  static const double _omega = 15.5;
   static const double _stiffness = _omega * _omega;
   static const double _damping = 2 * _omega;
 
@@ -107,6 +133,7 @@ class _SpringScrollActivity extends ScrollActivity {
   double _x;
   late double _target;
   double _velocity;
+  bool _traceActive = false;
 
   @override
   bool get isScrolling => true;
@@ -117,16 +144,30 @@ class _SpringScrollActivity extends ScrollActivity {
   @override
   bool get shouldIgnorePointer => false;
 
-  /// Extends the current target by [delta] without disturbing the velocity.
+  /// Extends the current target by [delta], re-anchoring on direction reversal
+  /// so wheel reversals respond immediately instead of fighting stale inertia.
   void extend(double delta) {
-    _target = (_target + delta).clamp(
-      _position.minScrollExtent,
-      _position.maxScrollExtent,
-    );
+    final minExtent = _position.minScrollExtent;
+    final maxExtent = _position.maxScrollExtent;
+    final heading = _target - _x;
+    final reversing = (heading > 0 && delta < 0) || (heading < 0 && delta > 0);
+    if (reversing) {
+      _target = (_x + delta).clamp(minExtent, maxExtent);
+      if ((_velocity > 0 && delta < 0) || (_velocity < 0 && delta > 0)) {
+        _velocity *= 0.2;
+      }
+      return;
+    }
+    _target = (_target + delta).clamp(minExtent, maxExtent);
   }
 
   @override
   void dispose() {
+    if (_traceActive) {
+      _traceActive = false;
+      PeekScrollMotion.end();
+      InteractionTraceLog.instance.endScrollMotion();
+    }
     if (_ticker.isActive) _ticker.stop(canceled: true);
     _ticker.dispose();
     super.dispose();
@@ -145,7 +186,8 @@ class _SpringScrollActivity extends ScrollActivity {
     final double maxExtent = _position.maxScrollExtent;
     _target = _target.clamp(minExtent, maxExtent);
 
-    var remaining = math.min(dt, 0.5);
+    final double maxDt = AppMotion.isTest ? 0.5 : (1 / 24);
+    var remaining = math.min(dt, maxDt);
 
     while (remaining > 0) {
       final double step = math.min(remaining, _substep);

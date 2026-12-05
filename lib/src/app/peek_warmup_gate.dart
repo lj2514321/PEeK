@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:embyplayer/src/app/app_providers.dart';
 import 'package:embyplayer/src/app/peek_pipeline_exerciser.dart';
@@ -9,6 +8,7 @@ import 'package:embyplayer/src/core/domain/local_media_library.dart';
 import 'package:embyplayer/src/core/domain/media_item.dart';
 import 'package:embyplayer/src/core/domain/playback_settings.dart';
 import 'package:embyplayer/src/core/domain/server.dart';
+import 'package:embyplayer/src/core/network/network_providers.dart';
 import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/core/presentation/peek_media_image.dart';
 import 'package:embyplayer/src/core/presentation/peek_motion.dart';
@@ -29,7 +29,7 @@ class PeekWarmupGate extends ConsumerStatefulWidget {
     required this.child,
     this.bypassInTests = true,
     this.minSplashDuration = const Duration(milliseconds: 520),
-    this.dataTimeout = const Duration(seconds: 5),
+    this.dataTimeout = const Duration(seconds: 8),
     this.artworkTimeout = const Duration(milliseconds: 1200),
   });
 
@@ -50,6 +50,7 @@ class _PeekWarmupGateState extends ConsumerState<PeekWarmupGate>
   bool _childMounted = false;
   bool _revealing = false;
   bool _dismantled = false;
+  final GlobalKey _childKey = GlobalKey();
 
   late final AnimationController _revealController;
   late final AnimationController _breathController;
@@ -152,6 +153,9 @@ class _PeekWarmupGateState extends ConsumerState<PeekWarmupGate>
     final activeAccount = accountState.activeSession;
 
     if (activeAccount != null) {
+      ref
+          .read(serverConnectivityProvider)
+          .setTrackedServer(activeAccount.server.apiBaseUri);
       setState(() {
         _accountLabel =
             '${activeAccount.server.name} · ${activeAccount.userName}';
@@ -294,7 +298,7 @@ class _PeekWarmupGateState extends ConsumerState<PeekWarmupGate>
   @override
   Widget build(BuildContext context) {
     if ((AppMotion.isTest && widget.bypassInTests) || _dismantled) {
-      return widget.child;
+      return KeyedSubtree(key: _childKey, child: widget.child);
     }
 
     return Stack(
@@ -311,28 +315,31 @@ class _PeekWarmupGateState extends ConsumerState<PeekWarmupGate>
                 1.0,
                 curve: PeekCurves.spatialEnter,
               ).transform(raw);
-              final blurT = const Interval(
-                0.10,
-                0.82,
+              final veilT = const Interval(
+                0.08,
+                0.85,
                 curve: Curves.easeOutCubic,
               ).transform(raw);
-              final scale = 0.955 + (0.045 * focusT);
-              final blurSigma = (1.0 - blurT) * 11.0;
+              final scale = 0.965 + (0.035 * focusT);
+              final veilAlpha = ((1.0 - veilT) * 0.24).clamp(0.0, 1.0);
 
-              Widget transformed = Transform.scale(scale: scale, child: child);
-              if (_revealing && !AppMotion.isTest && blurSigma > 0.25) {
-                transformed = ImageFiltered(
-                  imageFilter: ImageFilter.blur(
-                    sigmaX: blurSigma,
-                    sigmaY: blurSigma,
-                    tileMode: TileMode.decal,
-                  ),
-                  child: transformed,
-                );
-              }
-              return transformed;
+              return Transform.scale(
+                scale: scale,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    child!,
+                    if (veilAlpha > 0.005)
+                      IgnorePointer(
+                        child: ColoredBox(
+                          color: Colors.black.withValues(alpha: veilAlpha),
+                        ),
+                      ),
+                  ],
+                ),
+              );
             },
-            child: widget.child,
+            child: KeyedSubtree(key: _childKey, child: widget.child),
           ),
 
         // Live hardware shader pipeline exerciser rendered behind the opaque splash

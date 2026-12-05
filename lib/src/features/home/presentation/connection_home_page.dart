@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:embyplayer/src/core/presentation/app_chrome.dart';
 import 'package:embyplayer/src/core/presentation/app_glass.dart';
 import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/core/domain/server.dart';
@@ -24,12 +25,13 @@ class ConnectionHomePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final topInset = ShellChromeInsets.topOf(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final leftPadding = constraints.maxWidth < 720 ? 0.0 : 32.0;
         return PeekSmoothScroll(
           child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(leftPadding, 32, 0, 0),
+            padding: EdgeInsets.fromLTRB(leftPadding, 32 + topInset, 0, 0),
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 1280),

@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:embyplayer/src/core/presentation/app_glass.dart';
 import 'package:embyplayer/src/core/presentation/app_theme.dart';
@@ -42,69 +41,47 @@ class HomeShellRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final width = 80.0 + (144.0 * progress);
-    return SizedBox(
-      key: const ValueKey('app-sidebar'),
-      width: width,
-      child: Container(
-        margin: EdgeInsets.zero,
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              Colors.white.withValues(alpha: 0.18),
-              Colors.white.withValues(alpha: 0.06),
-            ],
-          ),
-          borderRadius: AppRadius.borderRadius,
-          border: Border.all(
-            color: Colors.white.withValues(alpha: 0.34),
-            width: 1.2,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.38),
-              blurRadius: 38,
-              offset: const Offset(0, 16),
-            ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: AppRadius.borderRadius,
-          child: Stack(
-            children: [
-              if (!isAnimating)
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  bottom: 0,
-                  width: 224,
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(
-                      sigmaX: AppGlass.blurImmersive,
-                      sigmaY: AppGlass.blurImmersive,
+    return RepaintBoundary(
+      child: SizedBox(
+        key: const ValueKey('app-sidebar'),
+        width: width,
+        child: LiquidGlassShadow(
+          radius: AppRadius.capsule,
+          elevated: true,
+          child: ClipRRect(
+            borderRadius: AppRadius.borderRadius,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: AppRadius.borderRadius,
+                      gradient: AppGlass.liquidMeniscusGradient(elevated: true),
                     ),
-                    child: const SizedBox.expand(),
                   ),
                 ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: OverflowBox(
-                  alignment: Alignment.topLeft,
-                  minWidth: 208,
-                  maxWidth: 208,
-                  child: _AppRailContents(
-                    extended: extended,
-                    progress: progress,
-                    destinations: destinations,
-                    selectedIndex: selectedIndex,
-                    onSelected: onSelected,
-                    canToggle: canToggle,
-                    onToggle: onToggle,
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: OverflowBox(
+                    alignment: Alignment.topLeft,
+                    minWidth: 208,
+                    maxWidth: 208,
+                    child: _AppRailContents(
+                      extended: extended,
+                      progress: progress,
+                      destinations: destinations,
+                      selectedIndex: selectedIndex,
+                      onSelected: onSelected,
+                      canToggle: canToggle,
+                      onToggle: onToggle,
+                    ),
                   ),
                 ),
-              ),
-            ],
+                const Positioned.fill(
+                  child: LiquidGlassRim(radius: AppRadius.capsule),
+                ),
+              ],
+            ),
           ),
         ),
       ),

@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:embyplayer/src/app/theme.dart';
 import 'package:embyplayer/src/core/presentation/peek_media_image.dart';
+import 'package:embyplayer/src/core/presentation/peek_smooth_scroll.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -129,6 +130,63 @@ void main() {
     expect(builtImage.maxWidthDiskCache, isNull);
     expect(builtImage.maxHeightDiskCache, isNull);
   });
+
+  testWidgets(
+    'PeekImageUploadBudget throttles cold grants per frame, tightens during scroll, and cancels cleanly',
+    (tester) async {
+      PeekImageUploadBudget.resetForTesting();
+      PeekScrollMotion.resetForTesting();
+      PeekImageUploadBudget.debugOverrideEnabled = true;
+      addTearDown(() {
+        PeekScrollMotion.resetForTesting();
+        PeekImageUploadBudget.resetForTesting();
+      });
+
+      final granted = <String>[];
+      // Idle budget allows up to 2 immediate grants per frame.
+      expect(
+        PeekImageUploadBudget.acquire('img-1', () => granted.add('img-1')),
+        isNull,
+      );
+      expect(
+        PeekImageUploadBudget.acquire('img-2', () => granted.add('img-2')),
+        isNull,
+      );
+      final cancel3 = PeekImageUploadBudget.acquire(
+        'img-3',
+        () => granted.add('img-3'),
+      );
+      final cancel4 = PeekImageUploadBudget.acquire(
+        'img-4',
+        () => granted.add('img-4'),
+      );
+      final cancel5 = PeekImageUploadBudget.acquire(
+        'img-5',
+        () => granted.add('img-5'),
+      );
+      expect(cancel3, isNotNull);
+      expect(cancel4, isNotNull);
+      expect(cancel5, isNotNull);
+
+      // Re-acquiring an already revealed key returns null immediately.
+      expect(PeekImageUploadBudget.acquire('img-1', () {}), isNull);
+
+      // Cancel img-4 before the next frame drains.
+      cancel4!();
+
+      // Pump a frame while scroll motion is active: cap drops to 1 per frame.
+      PeekScrollMotion.begin();
+      tester.binding.scheduleFrame();
+      await tester.pump();
+      expect(granted, equals(['img-3']));
+
+      // Next frame grants img-5 (skipping cancelled img-4).
+      tester.binding.scheduleFrame();
+      await tester.pump();
+      expect(granted, equals(['img-3', 'img-5']));
+      PeekScrollMotion.end();
+    },
+  );
 }
 
 class _FakeCacheManager implements BaseCacheManager {

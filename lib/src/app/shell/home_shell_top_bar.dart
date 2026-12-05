@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:embyplayer/src/app/app_routes.dart';
 import 'package:embyplayer/src/app/shell/home_shell_rail.dart';
 import 'package:embyplayer/src/core/domain/server.dart';
@@ -24,6 +22,7 @@ class HomeShellTopCommandBar extends StatelessWidget {
     required this.onAccount,
     required this.onShortcuts,
     this.isRouteTransitioning = false,
+    this.backdropKey,
   });
 
   final bool compact;
@@ -36,6 +35,7 @@ class HomeShellTopCommandBar extends StatelessWidget {
   final VoidCallback onAccount;
   final VoidCallback onShortcuts;
   final bool isRouteTransitioning;
+  final BackdropKey? backdropKey;
 
   @override
   Widget build(BuildContext context) {
@@ -46,107 +46,104 @@ class HomeShellTopCommandBar extends StatelessWidget {
     final compactSearch = compact || (extendedRail && screenWidth < 1180);
     final denseHeading = compact || screenWidth < 1080;
 
-    return Container(
-      key: const ValueKey('top-command-bar'),
-      margin: EdgeInsets.fromLTRB(horizontalMargin, 0, captionMargin, 4),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Colors.white.withValues(alpha: 0.18),
-            Colors.white.withValues(alpha: 0.06),
-          ],
-        ),
-        borderRadius: AppRadius.borderRadius,
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.32),
-          width: 1.2,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.28),
-            blurRadius: 28,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: AppRadius.borderRadius,
-        child: Stack(
-          children: [
-            if (!isRouteTransitioning)
-              Positioned.fill(
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(
-                    sigmaX: AppGlass.blurImmersive,
-                    sigmaY: AppGlass.blurImmersive,
+    return RepaintBoundary(
+      child: Padding(
+        key: const ValueKey('top-command-bar'),
+        padding: EdgeInsets.fromLTRB(horizontalMargin, 0, captionMargin, 0),
+        child: LiquidGlassShadow(
+          radius: AppRadius.capsule,
+          elevated: true,
+          child: ClipRRect(
+            borderRadius: AppRadius.borderRadius,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: PeekChromeBlurGate(
+                    filter: AppGlass.liquidFilter(AppGlass.blurImmersive),
+                    paused: isRouteTransitioning,
+                    restoreFrameDelay: 1,
+                    backdropGroupKey: backdropKey,
                   ),
-                  child: const SizedBox.expand(),
                 ),
-              ),
-            SizedBox(
-              height: 54,
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 14),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: _TopDestinationHeading(
-                        destination: destination,
-                        dense: denseHeading,
-                      ),
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: AppRadius.borderRadius,
+                      gradient: AppGlass.liquidMeniscusGradient(elevated: true),
                     ),
-                    AppRoutes.buildTopSearchBar(
-                      key: searchBarKey,
-                      account: account,
-                      compact: compactSearch,
+                  ),
+                ),
+                SizedBox(
+                  height: 54,
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: compact ? 10 : 14,
                     ),
-                    SizedBox(width: compact ? 6 : 10),
-                    if (!compact) ...[
-                      Tooltip(
-                        message: '键盘快捷键（? / F1）',
-                        child: Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            onTap: onShortcuts,
-                            borderRadius: AppRadius.borderButton,
-                            child: Container(
-                              width: 36,
-                              height: 36,
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.10),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: _TopDestinationHeading(
+                            destination: destination,
+                            dense: denseHeading,
+                          ),
+                        ),
+                        AppRoutes.buildTopSearchBar(
+                          key: searchBarKey,
+                          account: account,
+                          compact: compactSearch,
+                        ),
+                        SizedBox(width: compact ? 6 : 10),
+                        if (!compact) ...[
+                          Tooltip(
+                            message: '键盘快捷键（? / F1）',
+                            child: Material(
+                              color: Colors.transparent,
+                              child: InkWell(
+                                onTap: onShortcuts,
                                 borderRadius: AppRadius.borderButton,
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.28),
-                                  width: 1.0,
-                                ),
-                              ),
-                              child: const Center(
-                                child: Icon(
-                                  Icons.keyboard_rounded,
-                                  size: 18,
-                                  color: Colors.white70,
+                                child: Container(
+                                  width: 36,
+                                  height: 36,
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.10),
+                                    borderRadius: AppRadius.borderButton,
+                                    border: Border.all(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.28,
+                                      ),
+                                      width: 1.0,
+                                    ),
+                                  ),
+                                  child: const Center(
+                                    child: Icon(
+                                      Icons.keyboard_rounded,
+                                      size: 18,
+                                      color: Colors.white70,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
                           ),
+                          const SizedBox(width: 8),
+                        ],
+                        _AccountStatus(
+                          key: const ValueKey('top-account-status'),
+                          server: server,
+                          account: account,
+                          compact: compact,
+                          onTap: onAccount,
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                    ],
-                    _AccountStatus(
-                      key: const ValueKey('top-account-status'),
-                      server: server,
-                      account: account,
-                      compact: compact,
-                      onTap: onAccount,
+                      ],
                     ),
-                  ],
+                  ),
                 ),
-              ),
+                const Positioned.fill(
+                  child: LiquidGlassRim(radius: AppRadius.capsule),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

@@ -1,3 +1,4 @@
+import 'package:embyplayer/src/core/presentation/app_chrome.dart';
 import 'package:embyplayer/src/core/presentation/app_glass.dart';
 import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/core/presentation/peek_page_header.dart';
@@ -161,17 +162,21 @@ class _AnalyticsDashboardPageState extends State<AnalyticsDashboardPage> {
         : 0;
 
     final horizontalPadding = PeekPageSpacing.horizontal(context);
+    final topInset = ShellChromeInsets.topOf(context);
 
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: SafeArea(
+        top: false,
         child: PeekSmoothScroll(
           controller: _scrollController,
           child: SingleChildScrollView(
             controller: _scrollController,
-            padding: EdgeInsets.symmetric(
-              horizontal: horizontalPadding,
-              vertical: 24,
+            padding: EdgeInsets.fromLTRB(
+              horizontalPadding,
+              24 + topInset,
+              horizontalPadding,
+              24,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

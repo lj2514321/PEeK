@@ -2,6 +2,7 @@ import 'package:embyplayer/src/app/glass.dart';
 import 'package:embyplayer/src/app/theme.dart';
 import 'package:embyplayer/src/core/presentation/peek_motion.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -278,4 +279,93 @@ void main() {
     await tester.pump();
     expect(find.byType(BackdropFilter), findsOneWidget);
   });
+
+  testWidgets(
+    'AppGlass.liquidFilter caches ImageFilter instances and PeekGlassBlurGate joins BackdropGroup',
+    (tester) async {
+      expect(
+        identical(
+          AppGlass.liquidFilter(AppGlass.blurPanel),
+          AppGlass.liquidFilter(AppGlass.blurPanel),
+        ),
+        isTrue,
+      );
+
+      final groupKey = BackdropKey();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: BackdropGroup(
+              backdropKey: groupKey,
+              child: PeekGlassBlurGate(
+                filter: AppGlass.liquidFilter(AppGlass.blurPanel),
+                pause: false,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final renderBackdrop = tester.renderObject<RenderBackdropFilter>(
+        find.byType(BackdropFilter),
+      );
+      expect(renderBackdrop.backdropKey, same(groupKey));
+    },
+  );
+
+  testWidgets(
+    'PeekChromeBlurGate pauses during route and content motion, respects paused flag, and restores',
+    (tester) async {
+      addTearDown(PeekSharedFlight.resetContentMotionForTesting);
+      final groupKey = BackdropKey();
+
+      Widget buildGate({required bool paused}) => MaterialApp(
+        home: Scaffold(
+          body: PeekChromeBlurGate(
+            filter: AppGlass.liquidFilter(AppGlass.blurImmersive),
+            paused: paused,
+            backdropGroupKey: groupKey,
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(buildGate(paused: false));
+      expect(find.byType(BackdropFilter), findsOneWidget);
+      expect(
+        tester
+            .renderObject<RenderBackdropFilter>(find.byType(BackdropFilter))
+            .backdropKey,
+        same(groupKey),
+      );
+
+      PeekSharedFlight.beginRouteTransition();
+      addTearDown(() {
+        while (PeekSharedFlight.routeTransitionActive.value) {
+          PeekSharedFlight.endRouteTransition();
+        }
+      });
+      await tester.pump();
+      expect(find.byType(BackdropFilter), findsNothing);
+
+      PeekSharedFlight.endRouteTransition();
+      await tester.pump();
+      expect(find.byType(BackdropFilter), findsOneWidget);
+
+      PeekSharedFlight.beginContentMotion();
+      await tester.pump();
+      expect(find.byType(BackdropFilter), findsNothing);
+
+      PeekSharedFlight.endContentMotion();
+      await tester.pump();
+      expect(find.byType(BackdropFilter), findsOneWidget);
+
+      await tester.pumpWidget(buildGate(paused: true));
+      await tester.pump();
+      expect(find.byType(BackdropFilter), findsNothing);
+
+      await tester.pumpWidget(buildGate(paused: false));
+      await tester.pump();
+      expect(find.byType(BackdropFilter), findsOneWidget);
+    },
+  );
 }

@@ -6,6 +6,7 @@ import 'package:embyplayer/src/app/app_routes.dart';
 import 'package:embyplayer/src/core/domain/local_media_library.dart';
 import 'package:embyplayer/src/core/domain/media_item.dart';
 import 'package:embyplayer/src/core/domain/server.dart';
+import 'package:embyplayer/src/core/presentation/app_chrome.dart';
 import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/core/presentation/peek_media_image.dart';
 import 'package:embyplayer/src/core/presentation/peek_motion.dart';
@@ -19,6 +20,7 @@ import 'package:embyplayer/src/features/player/domain/playback_queue.dart';
 import 'package:embyplayer/src/features/player/presentation/global_playback_coordinator.dart';
 import 'package:embyplayer/src/features/servers/data/media_library_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 export 'package:embyplayer/src/features/library/presentation/media_library_controls.dart'
@@ -47,7 +49,7 @@ class MediaLibraryPage extends ConsumerStatefulWidget {
 }
 
 class MediaLibraryPageState extends ConsumerState<MediaLibraryPage>
-    implements PeekScrollableTab {
+    implements PeekScrollableTab, PeekRefreshableTab {
   static const _pageSize = 60;
 
   final _scrollController = SmoothScrollController();
@@ -421,7 +423,7 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage>
         _totalItemCount = page.totalRecordCount;
         _nextStartIndex = page.nextStartIndex;
       });
-      _precacheUpcomingPosters(page.items);
+      unawaited(_precacheUpcomingPosters(page.items));
     } on MediaLibraryException catch (error) {
       if (!mounted || generation != _requestGeneration) return;
       if (error.authenticationExpired) widget.onSessionExpired?.call();
@@ -436,27 +438,27 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage>
     }
   }
 
-  void _precacheUpcomingPosters(List<MediaItem> items) {
+  Future<void> _precacheUpcomingPosters(List<MediaItem> items) async {
     if (!mounted) return;
-    for (final item in items.take(24)) {
-      final uri = item.imageUri;
-      if (uri != null) {
-        PeekMediaImage.precache(
-          context,
-          uri,
-          headers: item.imageHeaders,
-          kind: PeekMediaImageKind.poster,
-        ).catchError((_) {});
-      }
-      final backdropUri = item.backdropUri ?? item.imageUri;
-      if (backdropUri != null) {
-        PeekMediaImage.precache(
-          context,
-          backdropUri,
-          headers: item.imageHeaders,
-          kind: PeekMediaImageKind.backdrop,
-        ).catchError((_) {});
-      }
+    final targets = items
+        .where((item) => item.imageUri != null)
+        .take(12)
+        .toList(growable: false);
+    const batchSize = 4;
+    for (var start = 0; start < targets.length; start += batchSize) {
+      if (!mounted) return;
+      final end = math.min(start + batchSize, targets.length);
+      final batch = targets.sublist(start, end);
+      await Future.wait(
+        batch.map(
+          (item) => PeekMediaImage.precache(
+            context,
+            item.imageUri!,
+            headers: item.imageHeaders,
+            kind: PeekMediaImageKind.poster,
+          ).catchError((_) {}),
+        ),
+      );
     }
   }
 
@@ -464,6 +466,14 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage>
     if (_scrollController.hasClients &&
         _scrollController.position.extentAfter < 700) {
       _loadMore();
+    }
+  }
+
+  @override
+  void refreshOnReconnect() {
+    if (!mounted) return;
+    if (_error != null || _libraries.isEmpty) {
+      unawaited(_loadCatalog(forceRefresh: true));
     }
   }
 
@@ -513,7 +523,7 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage>
         _totalItemCount = page.totalRecordCount;
         _nextStartIndex = page.nextStartIndex;
       });
-      _precacheUpcomingPosters(page.items);
+      unawaited(_precacheUpcomingPosters(page.items));
     } on MediaLibraryException catch (error) {
       if (!mounted || generation != _requestGeneration) return;
       if (error.authenticationExpired) widget.onSessionExpired?.call();
@@ -656,7 +666,9 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage>
         selectedItems.isEmpty || !selectedItems.every((item) => item.favorite);
     final playedTarget =
         selectedItems.isEmpty || !selectedItems.every((item) => item.played);
+    final topInset = ShellChromeInsets.topOf(context);
     return RefreshIndicator(
+      edgeOffset: topInset,
       onRefresh: () => _loadCatalog(forceRefresh: true),
       child: Stack(
         children: [
@@ -665,12 +677,13 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage>
             child: CustomScrollView(
               key: const PageStorageKey('media-library-scroll-view'),
               controller: _scrollController,
+              scrollCacheExtent: const ScrollCacheExtent.pixels(600),
               physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
                 SliverPadding(
                   padding: EdgeInsets.fromLTRB(
                     horizontalMargin,
-                    28,
+                    28 + topInset,
                     horizontalMargin,
                     _items.isEmpty ? (_selectionMode ? 120 : 48) : 18,
                   ),
@@ -868,6 +881,7 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage>
                         favoriteTarget: favoriteTarget,
                         playedTarget: playedTarget,
                         showUserStates: _selectedLibrary?.isLocal != true,
+                        active: _selectionMode,
                         onSelectAll: _selectAllLoaded,
                         onFavorite: () =>
                             _applyBulkState(favorite: favoriteTarget),
@@ -961,6 +975,7 @@ class MediaLibraryPageState extends ConsumerState<MediaLibraryPage>
   }
 
   void _enterSelectionMode([String? itemId]) {
+    ScaffoldMessenger.maybeOf(context)?.removeCurrentSnackBar();
     setState(() {
       _selectionMode = true;
       if (itemId != null) _selectedIds = {..._selectedIds, itemId};

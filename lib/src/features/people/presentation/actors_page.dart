@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:embyplayer/src/core/presentation/app_glass.dart';
 import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/app/app_providers.dart';
@@ -13,6 +15,7 @@ import 'package:embyplayer/src/features/servers/data/media_library_service.dart'
 import 'package:embyplayer/src/core/domain/media_item.dart';
 import 'package:embyplayer/src/core/domain/server.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class ActorsPage extends ConsumerStatefulWidget {
@@ -32,7 +35,7 @@ class ActorsPage extends ConsumerStatefulWidget {
 }
 
 class ActorsPageState extends ConsumerState<ActorsPage>
-    implements PeekScrollableTab {
+    implements PeekScrollableTab, PeekRefreshableTab {
   static const _pageSize = 60;
 
   final _scrollController = SmoothScrollController();
@@ -122,6 +125,17 @@ class ActorsPageState extends ConsumerState<ActorsPage>
       ..removeListener(_loadMoreNearEnd)
       ..dispose();
     super.dispose();
+  }
+
+  @override
+  void refreshOnReconnect() {
+    if (!mounted) return;
+    if (_error != null || _items.isEmpty) {
+      unawaited(_loadActors(forceRefresh: true));
+    }
+    if (_librariesError != null || _libraries.isEmpty) {
+      unawaited(_loadLibraries());
+    }
   }
 
   @override
@@ -292,6 +306,7 @@ class ActorsPageState extends ConsumerState<ActorsPage>
         child: CustomScrollView(
           key: const PageStorageKey('actors-scroll-view'),
           controller: _scrollController,
+          scrollCacheExtent: const ScrollCacheExtent.pixels(600),
           slivers: [
             SliverPadding(
               padding: PeekPageSpacing.headerPadding(context, bottom: 8),
@@ -583,6 +598,10 @@ class _ActorCard extends StatelessWidget {
                           uri: item.imageUri,
                           headers: item.imageHeaders,
                           kind: PeekMediaImageKind.person,
+                          memCacheWidth: 240,
+                          fadeInDuration: Duration.zero,
+                          fadeOutDuration: Duration.zero,
+                          budgeted: true,
                           placeholderBackground: AppColors.surfaceHigh,
                           placeholderIcon: Icons.person_outline_rounded,
                           placeholderIconSize: 42,

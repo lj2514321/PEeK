@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:embyplayer/src/core/domain/server.dart';
 import 'package:embyplayer/src/core/network/emby_api_helpers.dart';
+import 'package:embyplayer/src/core/network/server_connectivity_coordinator.dart';
 
 class ServerDiscoveryService {
   ServerDiscoveryService(this._dio);
@@ -18,7 +19,12 @@ class ServerDiscoveryService {
       try {
         final response = await _dio.getUri<Map<String, dynamic>>(
           EmbyApiHelpers.appendPath(apiBaseUri, 'System/Info/Public'),
-          options: Options(validateStatus: (status) => status == 200),
+          options: Options(
+            validateStatus: (status) => status == 200,
+            extra: const {
+              ServerConnectivityInterceptor.ignoreConnectivityKey: true,
+            },
+          ),
         );
         final data = response.data;
         if (data == null) continue;

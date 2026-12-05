@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:embyplayer/src/app/app.dart';
+import 'package:embyplayer/src/core/diagnostics/app_crash_log.dart';
+import 'package:embyplayer/src/core/diagnostics/interaction_trace_log.dart';
 import 'package:embyplayer/src/core/storage/app_storage_path.dart';
 import 'package:embyplayer/src/features/player/domain/player_window_payload.dart';
 import 'package:embyplayer/src/features/player/presentation/player_window_app.dart';
@@ -94,29 +97,99 @@ void _warmupGraphicsPipeline() {
 }
 
 Future<void> main([List<String> args = const []]) async {
-  WidgetsFlutterBinding.ensureInitialized();
-  _warmupGraphicsPipeline();
-  await AppStoragePath.ensureInitialized();
-  MediaKit.ensureInitialized();
+  await runZonedGuarded(
+    () async {
+      WidgetsFlutterBinding.ensureInitialized();
+      _warmupGraphicsPipeline();
+      await AppStoragePath.ensureInitialized();
+      AppCrashLog.instance.installGlobalHandlers(windowRole: 'boot');
+      MediaKit.ensureInitialized();
 
-  if (Platform.isWindows) {
-    await windowManager.ensureInitialized();
+      if (Platform.isWindows) {
+        await windowManager.ensureInitialized();
 
-    // 1. Direct entrypoint check from desktop_multi_window native arguments
-    if (args.isNotEmpty && args.first == 'multi_window' && args.length >= 3) {
-      final windowId = args[1];
-      final argumentStr = args[2];
-      try {
-        final payloadMap = jsonDecode(argumentStr) as Map<String, dynamic>;
-        final payload = PlayerWindowPayload.fromJson(payloadMap);
-        final windowController = WindowController.fromWindowId(windowId);
+        // 1. Direct entrypoint check from desktop_multi_window native arguments
+        if (args.isNotEmpty &&
+            args.first == 'multi_window' &&
+            args.length >= 3) {
+          final windowId = args[1];
+          final argumentStr = args[2];
+          try {
+            final payloadMap = jsonDecode(argumentStr) as Map<String, dynamic>;
+            final payload = PlayerWindowPayload.fromJson(payloadMap);
+            final windowController = WindowController.fromWindowId(windowId);
+
+            const windowOptions = WindowOptions(
+              size: Size(1024, 576),
+              minimumSize: Size(480, 270),
+              center: true,
+              backgroundColor: Color(0x00000000),
+              title: 'PEeK Player',
+              titleBarStyle: TitleBarStyle.hidden,
+              windowButtonVisibility: false,
+            );
+            await windowManager.waitUntilReadyToShow(windowOptions);
+            await windowManager.setAsFrameless();
+            await windowManager.setHasShadow(false);
+            await windowManager.show();
+            await windowManager.focus();
+
+            AppCrashLog.instance.setWindowRole('player');
+            runApp(
+              PlayerWindowApp(
+                windowController: windowController,
+                initialPayload: payload,
+              ),
+            );
+            return;
+          } catch (e) {
+            debugPrint(
+              '[main] Failed to launch PlayerWindowApp via entrypoint args: $e',
+            );
+          }
+        }
+
+        try {
+          final windowController = await WindowController.fromCurrentEngine();
+          if (windowController.arguments.isNotEmpty) {
+            final payloadMap =
+                jsonDecode(windowController.arguments) as Map<String, dynamic>;
+            final payload = PlayerWindowPayload.fromJson(payloadMap);
+
+            const windowOptions = WindowOptions(
+              size: Size(1024, 576),
+              minimumSize: Size(480, 270),
+              center: true,
+              backgroundColor: Color(0x00000000),
+              title: 'PEeK Player',
+              titleBarStyle: TitleBarStyle.hidden,
+              windowButtonVisibility: false,
+            );
+            await windowManager.waitUntilReadyToShow(windowOptions);
+            await windowManager.setAsFrameless();
+            await windowManager.setHasShadow(false);
+            await windowManager.show();
+            await windowManager.focus();
+
+            AppCrashLog.instance.setWindowRole('player');
+            runApp(
+              PlayerWindowApp(
+                windowController: windowController,
+                initialPayload: payload,
+              ),
+            );
+            return;
+          }
+        } catch (_) {
+          // Not running in multi-window context or test environment
+        }
 
         const windowOptions = WindowOptions(
-          size: Size(1024, 576),
-          minimumSize: Size(480, 270),
+          size: Size(1280, 800),
+          minimumSize: Size(820, 560),
           center: true,
           backgroundColor: Color(0x00000000),
-          title: 'PEeK Player',
+          title: 'PEeK',
           titleBarStyle: TitleBarStyle.hidden,
           windowButtonVisibility: false,
         );
@@ -125,70 +198,21 @@ Future<void> main([List<String> args = const []]) async {
         await windowManager.setHasShadow(false);
         await windowManager.show();
         await windowManager.focus();
-
-        runApp(
-          PlayerWindowApp(
-            windowController: windowController,
-            initialPayload: payload,
-          ),
-        );
-        return;
-      } catch (e) {
-        debugPrint(
-          '[main] Failed to launch PlayerWindowApp via entrypoint args: $e',
-        );
       }
-    }
 
-    try {
-      final windowController = await WindowController.fromCurrentEngine();
-      if (windowController.arguments.isNotEmpty) {
-        final payloadMap =
-            jsonDecode(windowController.arguments) as Map<String, dynamic>;
-        final payload = PlayerWindowPayload.fromJson(payloadMap);
-
-        const windowOptions = WindowOptions(
-          size: Size(1024, 576),
-          minimumSize: Size(480, 270),
-          center: true,
-          backgroundColor: Color(0x00000000),
-          title: 'PEeK Player',
-          titleBarStyle: TitleBarStyle.hidden,
-          windowButtonVisibility: false,
-        );
-        await windowManager.waitUntilReadyToShow(windowOptions);
-        await windowManager.setAsFrameless();
-        await windowManager.setHasShadow(false);
-        await windowManager.show();
-        await windowManager.focus();
-
-        runApp(
-          PlayerWindowApp(
-            windowController: windowController,
-            initialPayload: payload,
-          ),
-        );
-        return;
+      AppCrashLog.instance.setWindowRole('main');
+      if (kPeekInteractionTraceEnabled) {
+        InteractionTraceLog.instance.installGlobalObservers();
       }
-    } catch (_) {
-      // Not running in multi-window context or test environment
-    }
-
-    const windowOptions = WindowOptions(
-      size: Size(1280, 800),
-      minimumSize: Size(820, 560),
-      center: true,
-      backgroundColor: Color(0x00000000),
-      title: 'PEeK',
-      titleBarStyle: TitleBarStyle.hidden,
-      windowButtonVisibility: false,
-    );
-    await windowManager.waitUntilReadyToShow(windowOptions);
-    await windowManager.setAsFrameless();
-    await windowManager.setHasShadow(false);
-    await windowManager.show();
-    await windowManager.focus();
-  }
-
-  runApp(const ProviderScope(child: EmbyPlayerApp()));
+      runApp(const ProviderScope(child: EmbyPlayerApp()));
+    },
+    (error, stack) {
+      AppCrashLog.instance.recordSync(
+        source: 'zone_uncaught',
+        error: error,
+        stackTrace: stack,
+      );
+      debugPrint('[uncaught] $error\n$stack');
+    },
+  );
 }

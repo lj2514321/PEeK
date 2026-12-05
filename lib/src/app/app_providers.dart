@@ -78,11 +78,11 @@ final serverAuthenticationProvider = Provider<ServerAuthenticationService>((
 });
 
 final dandanPlayServiceProvider = Provider<DandanPlayService>((ref) {
-  return DandanPlayService(ref.watch(dioProvider));
+  return DandanPlayService(ref.watch(externalDioProvider));
 });
 
 final bangumiScrobbleServiceProvider = Provider<BangumiScrobbleService>((ref) {
-  return BangumiScrobbleService(ref.watch(dioProvider));
+  return BangumiScrobbleService(ref.watch(externalDioProvider));
 });
 
 final bangumiStoreProvider = Provider<BangumiStore>((ref) {

@@ -42,4 +42,38 @@ void main() {
     );
     expect((await cache.read('key'))?.payload['value'], 1);
   });
+
+  test(
+    'coalesces rapid debounced writes while serving immediate reads from memory',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'projection_booth_cache_debounce_test_',
+      );
+      addTearDown(() async {
+        if (await directory.exists()) await directory.delete(recursive: true);
+      });
+
+      final store = JsonFileMediaCacheStore(
+        directory: directory,
+        persistDebounce: const Duration(milliseconds: 80),
+      );
+      addTearDown(store.dispose);
+
+      for (var i = 0; i < 4; i++) {
+        await store.write('item-$i', {'id': 'm-$i'});
+      }
+
+      // Immediate reads succeed from memory even before debounced flush.
+      for (var i = 0; i < 4; i++) {
+        expect((await store.read('item-$i'))?.payload['id'], 'm-$i');
+      }
+
+      await store.flush();
+
+      final reopened = JsonFileMediaCacheStore(directory: directory);
+      for (var i = 0; i < 4; i++) {
+        expect((await reopened.read('item-$i'))?.payload['id'], 'm-$i');
+      }
+    },
+  );
 }

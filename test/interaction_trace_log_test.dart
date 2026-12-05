@@ -328,6 +328,88 @@ void main() {
       expect(summaries().last['frames'], 1);
     },
   );
+
+  test(
+    'scroll motion emits transition_perf_summary with source scroll',
+    () async {
+      final tempDir = await Directory.systemTemp.createTemp(
+        'scroll_trace_test_',
+      );
+      addTearDown(() async {
+        if (tempDir.existsSync()) {
+          await tempDir.delete(recursive: true);
+        }
+      });
+
+      final trace = InteractionTraceLog(directory: tempDir, enabled: true);
+      const frame = Duration(microseconds: 7000);
+
+      trace.beginScrollMotion();
+      trace.beginScrollMotion();
+      trace.recordTransitionTimingForTesting(frame, frame, frame);
+      trace.endScrollMotion();
+      expect(trace.currentFile.existsSync(), isFalse);
+
+      trace.endScrollMotion();
+      final lines = trace.currentFile
+          .readAsLinesSync()
+          .map((line) => jsonDecode(line) as Map<String, Object?>)
+          .toList();
+      expect(lines.length, 1);
+      expect(lines.single['event'], 'transition_perf_summary');
+      expect(lines.single['source'], 'scroll');
+      expect(lines.single['frames'], 1);
+    },
+  );
+
+  test(
+    'buffered async logging coalesces writes off the caller and rotates cleanly',
+    () async {
+      final tempDir = await Directory.systemTemp.createTemp(
+        'buffered_trace_test_',
+      );
+      final trace = InteractionTraceLog(
+        directory: tempDir,
+        maxBytes: 220,
+        enabled: true,
+        bufferWritesForTesting: true,
+      );
+      addTearDown(() async {
+        trace.resetForTesting();
+        if (tempDir.existsSync()) {
+          await tempDir.delete(recursive: true);
+        }
+      });
+
+      // Recording small batches stays buffered in memory without immediate blocking I/O.
+      trace.record('buffered_one', {'index': 1});
+      trace.record('buffered_two', {'index': 2});
+      expect(trace.currentFile.existsSync(), isFalse);
+
+      // Waiting past the 250ms coalesce window flushes both records asynchronously.
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+      await trace.flushForTesting();
+      expect(trace.currentFile.existsSync(), isTrue);
+
+      final firstBatch = trace.currentFile
+          .readAsLinesSync()
+          .where((line) => line.trim().isNotEmpty)
+          .map((line) => jsonDecode(line) as Map<String, Object?>)
+          .toList();
+      expect(
+        firstBatch.map((e) => e['event']),
+        equals(['buffered_one', 'buffered_two']),
+      );
+
+      // Larger burst triggers batch flush & async log rotation once maxBytes is exceeded.
+      for (var i = 0; i < 6; i++) {
+        trace.record('buffered_rotate', {'index': i, 'pad': '0123456789'});
+      }
+      await trace.flushForTesting();
+      expect(trace.previousFile.existsSync(), isTrue);
+      expect(trace.currentFile.existsSync(), isTrue);
+    },
+  );
 }
 
 class _TraceDetailService extends MediaLibraryService {

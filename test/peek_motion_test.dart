@@ -1,5 +1,7 @@
 import 'package:embyplayer/src/app/theme.dart';
+import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/core/presentation/peek_motion.dart';
+import 'package:embyplayer/src/core/presentation/peek_smooth_scroll.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -72,6 +74,115 @@ void main() {
     expect(offstages, isNotEmpty);
     expect(find.text('第一页'), findsOneWidget);
   });
+
+  testWidgets(
+    'PeekStaggeredGridItem uses transform without Opacity saveLayer and skips far/scrolling items',
+    (tester) async {
+      AppMotion.debugOverrideIsTest = false;
+      PeekScrollMotion.resetForTesting();
+      addTearDown(() {
+        PeekScrollMotion.resetForTesting();
+        AppMotion.debugOverrideIsTest = null;
+      });
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                PeekStaggeredGridItem(
+                  index: 0,
+                  columns: 4,
+                  child: Text('first-card'),
+                ),
+                PeekStaggeredGridItem(
+                  index: 18,
+                  columns: 4,
+                  child: Text('beyond-cap-card'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      // Pump past leadIn + first animation frame: animates via Transform, no Opacity.
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(
+        find.descendant(
+          of: find.byType(PeekStaggeredGridItem),
+          matching: find.byType(Opacity),
+        ),
+        findsNothing,
+      );
+
+      // Item beyond maxAnimated (18) settles immediately with no Transform/Opacity.
+      await tester.pumpAndSettle();
+      expect(find.text('first-card'), findsOneWidget);
+      expect(find.text('beyond-cap-card'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(PeekStaggeredGridItem),
+          matching: find.byType(Transform),
+        ),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
+    'PeekIndexedTransitionStack keeps incoming tab offstage during enterDelay and settles cleanly',
+    (tester) async {
+      AppMotion.debugOverrideIsTest = false;
+      addTearDown(() => AppMotion.debugOverrideIsTest = null);
+      addTearDown(PeekSharedFlight.resetContentMotionForTesting);
+
+      var selectedIndex = 0;
+      late void Function(int) select;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StatefulBuilder(
+            builder: (context, setState) {
+              select = (index) => setState(() => selectedIndex = index);
+              return PeekIndexedTransitionStack(
+                index: selectedIndex,
+                enterDelay: const Duration(milliseconds: 85),
+                children: const [Text('TabZero'), Text('TabOne')],
+              );
+            },
+          ),
+        ),
+      );
+
+      select(1);
+      await tester.pump();
+      // Immediately on the switch tick, TabOne remains offstage until enterDelay elapses.
+      final offstages = tester
+          .widgetList<Offstage>(
+            find.descendant(
+              of: find.byType(PeekIndexedTransitionStack),
+              matching: find.byType(Offstage),
+            ),
+          )
+          .toList();
+      expect(offstages.length, 2);
+      expect(offstages[1].offstage, isTrue);
+
+      await tester.pumpAndSettle();
+      final settledOffstages = tester
+          .widgetList<Offstage>(
+            find.descendant(
+              of: find.byType(PeekIndexedTransitionStack),
+              matching: find.byType(Offstage),
+            ),
+          )
+          .toList();
+      expect(settledOffstages[0].offstage, isTrue);
+      expect(settledOffstages[1].offstage, isFalse);
+      expect(find.text('TabOne'), findsOneWidget);
+    },
+  );
 }
 
 class _CounterPage extends StatefulWidget {

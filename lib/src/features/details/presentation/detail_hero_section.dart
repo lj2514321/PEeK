@@ -383,20 +383,20 @@ class FlightChoreographedEntrance extends StatelessWidget {
       animation: animation,
       builder: (context, content) {
         final raw = animation.value;
-        if (raw >= 0.999 || animation.status == AnimationStatus.reverse) {
-          return content!;
-        }
-
-        final progress = ((raw - start) / (end - start)).clamp(0.0, 1.0);
-        final t = const Cubic(0.22, 1.0, 0.36, 1.0).transform(progress);
+        final settled =
+            raw >= 0.999 || animation.status == AnimationStatus.reverse;
+        final progress = settled
+            ? 1.0
+            : ((raw - start) / (end - start)).clamp(0.0, 1.0);
+        final t = settled
+            ? 1.0
+            : const Cubic(0.22, 1.0, 0.36, 1.0).transform(progress);
         return Transform.translate(
-          offset: Offset(0.0, slideY * (1.0 - t)),
-          child: RepaintBoundary(
-            child: t >= 0.999 ? content! : Opacity(opacity: t, child: content),
-          ),
+          offset: settled ? Offset.zero : Offset(0.0, slideY * (1.0 - t)),
+          child: Opacity(opacity: t, child: content),
         );
       },
-      child: child,
+      child: RepaintBoundary(child: child),
     );
   }
 }

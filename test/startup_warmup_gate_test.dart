@@ -152,10 +152,17 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Preloaded Odyssey'), findsOneWidget);
+      final shellElementBeforeDismantle = tester.element(
+        find.byType(HomeShell),
+      );
 
       await tester.pumpAndSettle();
 
       expect(find.byKey(const ValueKey('startup-loading-page')), findsNothing);
+      expect(
+        tester.element(find.byType(HomeShell)),
+        same(shellElementBeforeDismantle),
+      );
       expect(find.byKey(const ValueKey('home-hero-loading')), findsNothing);
       expect(find.byKey(const ValueKey('connection-home')), findsNothing);
       expect(find.text('Preloaded Odyssey'), findsOneWidget);

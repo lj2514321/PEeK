@@ -9,6 +9,7 @@ import 'package:embyplayer/src/core/domain/media_page.dart';
 import 'package:embyplayer/src/core/domain/remote_search_result.dart';
 import 'package:embyplayer/src/core/domain/server.dart';
 import 'package:embyplayer/src/core/network/emby_api_helpers.dart';
+import 'package:embyplayer/src/core/network/server_connectivity_coordinator.dart';
 import 'package:embyplayer/src/core/storage/media_cache_store.dart';
 import 'package:embyplayer/src/core/utils/pinyin_matcher.dart';
 import 'package:embyplayer/src/features/auth/data/quick_connect_service.dart';
@@ -36,6 +37,7 @@ class MediaLibraryService implements QuickConnectClient {
   final DateTime Function() _clock;
   final QuickConnectService _quickConnect;
   final Set<String> _refreshingCacheKeys = {};
+  final Map<String, Future<Map<String, dynamic>>> _inFlightRequests = {};
 
   static const _libraryCacheAge = Duration(minutes: 30);
   static const _itemPageCacheAge = Duration(minutes: 10);
@@ -83,6 +85,7 @@ class MediaLibraryService implements QuickConnectClient {
         cacheAge: const Duration(minutes: 10),
         allowListResponse: true,
         forceRefresh: forceRefresh,
+        background: true,
       );
       final items = data['Items'];
       if (items is! List) return const [];
@@ -215,6 +218,7 @@ class MediaLibraryService implements QuickConnectClient {
           startIndex: startIndex,
           cacheAge: Duration.zero,
           forceRefresh: true,
+          receiveTimeout: const Duration(seconds: 45),
         );
 
         allItems.addAll(page.items);
@@ -460,6 +464,7 @@ class MediaLibraryService implements QuickConnectClient {
         cacheAge: Duration.zero,
         forceRefresh: true,
         allowListResponse: true,
+        receiveTimeout: const Duration(seconds: 30),
       );
       final items = data['Items'];
       if (items is! List) return const [];
@@ -485,7 +490,10 @@ class MediaLibraryService implements QuickConnectClient {
     try {
       await _dio.post(
         uri.toString(),
-        options: Options(headers: _authHeaders(account.accessToken, account)),
+        options: Options(
+          headers: _authHeaders(account.accessToken, account),
+          receiveTimeout: const Duration(seconds: 30),
+        ),
       );
       return true;
     } catch (_) {
@@ -574,6 +582,7 @@ class MediaLibraryService implements QuickConnectClient {
       account,
       cacheAge: _itemPageCacheAge,
       forceRefresh: forceRefresh,
+      receiveTimeout: const Duration(seconds: 30),
     );
     return page.items
         .where((item) => item.kind == MediaItemKind.episode)
@@ -836,6 +845,7 @@ class MediaLibraryService implements QuickConnectClient {
         account,
         cacheAge: _detailCacheAge,
         forceRefresh: forceRefresh,
+        background: true,
       );
       if (page.items.isNotEmpty) {
         return page.items;
@@ -856,6 +866,7 @@ class MediaLibraryService implements QuickConnectClient {
         cacheAge: _detailCacheAge,
         forceRefresh: forceRefresh,
         allowListResponse: true,
+        background: true,
       );
       final rawItems = data['Items'];
       if (rawItems is List) {
@@ -1026,7 +1037,12 @@ class MediaLibraryService implements QuickConnectClient {
     try {
       final response = await _dio.getUri<Object?>(
         uri,
-        options: Options(headers: _authHeaders(account.accessToken, account)),
+        options: Options(
+          headers: _authHeaders(account.accessToken, account),
+          extra: const {
+            ServerConnectivityInterceptor.backgroundRequestKey: true,
+          },
+        ),
       );
       final payload = response.data;
       final List<dynamic>? list = switch (payload) {
@@ -1081,7 +1097,10 @@ class MediaLibraryService implements QuickConnectClient {
       final response = await _dio.postUri<Object?>(
         uri,
         data: requestBody,
-        options: Options(headers: _authHeaders(account.accessToken, account)),
+        options: Options(
+          headers: _authHeaders(account.accessToken, account),
+          receiveTimeout: const Duration(seconds: 30),
+        ),
       );
       final payload = response.data;
       final List<dynamic>? list = switch (payload) {
@@ -1118,7 +1137,10 @@ class MediaLibraryService implements QuickConnectClient {
       await _dio.postUri<void>(
         uri,
         data: result.rawPayload,
-        options: Options(headers: _authHeaders(account.accessToken, account)),
+        options: Options(
+          headers: _authHeaders(account.accessToken, account),
+          receiveTimeout: const Duration(seconds: 30),
+        ),
       );
       try {
         await _cache.clear(preserveRecommendations: true);
@@ -1148,6 +1170,8 @@ class MediaLibraryService implements QuickConnectClient {
     bool allowListResponse = false,
     bool cacheForCurrentDay = false,
     bool refreshCachedInBackground = true,
+    Duration? receiveTimeout,
+    bool background = false,
   }) async {
     try {
       final data = await _requestJson(
@@ -1158,6 +1182,8 @@ class MediaLibraryService implements QuickConnectClient {
         allowListResponse: allowListResponse,
         cacheForCurrentDay: cacheForCurrentDay,
         refreshCachedInBackground: refreshCachedInBackground,
+        receiveTimeout: receiveTimeout,
+        background: background,
       );
       final rawItems = data['Items'];
       if (rawItems is! List) {
@@ -1191,6 +1217,8 @@ class MediaLibraryService implements QuickConnectClient {
     bool allowListResponse = false,
     bool cacheForCurrentDay = false,
     bool refreshCachedInBackground = true,
+    Duration? receiveTimeout,
+    bool background = false,
   }) async {
     final cacheKey = _cacheKey(account, uri);
     if (!forceRefresh) {
@@ -1206,6 +1234,7 @@ class MediaLibraryService implements QuickConnectClient {
             uri,
             account,
             allowListResponse: allowListResponse,
+            receiveTimeout: receiveTimeout,
           );
         }
         return cached.payload;
@@ -1218,6 +1247,8 @@ class MediaLibraryService implements QuickConnectClient {
         uri,
         account,
         allowListResponse: allowListResponse,
+        receiveTimeout: receiveTimeout,
+        background: background,
       );
     } on DioException {
       if (!forceRefresh) {
@@ -1233,10 +1264,46 @@ class MediaLibraryService implements QuickConnectClient {
     Uri uri,
     AuthenticatedServer account, {
     bool allowListResponse = false,
+    Duration? receiveTimeout,
+    bool background = false,
+  }) async {
+    final existing = _inFlightRequests[cacheKey];
+    if (existing != null) return existing;
+    final future = _executeFetchAndCache(
+      cacheKey,
+      uri,
+      account,
+      allowListResponse: allowListResponse,
+      receiveTimeout: receiveTimeout,
+      background: background,
+    );
+    _inFlightRequests[cacheKey] = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_inFlightRequests[cacheKey], future)) {
+        _inFlightRequests.remove(cacheKey);
+      }
+    }
+  }
+
+  Future<Map<String, dynamic>> _executeFetchAndCache(
+    String cacheKey,
+    Uri uri,
+    AuthenticatedServer account, {
+    bool allowListResponse = false,
+    Duration? receiveTimeout,
+    bool background = false,
   }) async {
     final response = await _dio.getUri<Object?>(
       uri,
-      options: Options(headers: _authHeaders(account.accessToken, account)),
+      options: Options(
+        headers: _authHeaders(account.accessToken, account),
+        receiveTimeout: receiveTimeout,
+        extra: background
+            ? const {ServerConnectivityInterceptor.backgroundRequestKey: true}
+            : null,
+      ),
     );
     final payload = response.data;
     final Map<String, dynamic>? data = switch (payload) {
@@ -1261,14 +1328,17 @@ class MediaLibraryService implements QuickConnectClient {
     Uri uri,
     AuthenticatedServer account, {
     bool allowListResponse = false,
+    Duration? receiveTimeout,
   }) {
     if (!_refreshingCacheKeys.add(cacheKey)) return;
     unawaited(
-      _fetchAndCache(
+      _executeFetchAndCache(
             cacheKey,
             uri,
             account,
             allowListResponse: allowListResponse,
+            receiveTimeout: receiveTimeout,
+            background: true,
           )
           .catchError((_) => <String, dynamic>{})
           .whenComplete(() => _refreshingCacheKeys.remove(cacheKey)),
@@ -1318,10 +1388,20 @@ class MediaLibraryService implements QuickConnectClient {
         statusCode: status,
       );
     }
-    return MediaLibraryException(
-      status == null ? '无法连接媒体服务器，请检查网络后重试。' : '媒体服务器返回错误（HTTP $status）。',
-      statusCode: status,
-    );
+    if (status != null) {
+      return MediaLibraryException(
+        '媒体服务器返回错误（HTTP $status）。',
+        statusCode: status,
+      );
+    }
+    final message = switch (error.type) {
+      DioExceptionType.connectionTimeout => '连接媒体服务器超时，请检查服务器地址或网络状态后重试。',
+      DioExceptionType.receiveTimeout => '媒体服务器响应超时，请稍后重试。',
+      DioExceptionType.sendTimeout => '向媒体服务器发送请求超时，请检查网络后重试。',
+      DioExceptionType.badCertificate => '媒体服务器 HTTPS 证书校验失败，请检查服务器证书配置。',
+      _ => '无法连接媒体服务器，请检查网络后重试。',
+    };
+    return MediaLibraryException(message, statusCode: status);
   }
 
   Map<String, String> _authHeaders(

@@ -85,7 +85,11 @@ void main() {
     final softwareDecoding = find.byKey(
       const ValueKey('hardware-decoding-software'),
     );
-    await tester.ensureVisible(softwareDecoding);
+    await Scrollable.ensureVisible(
+      tester.element(softwareDecoding),
+      alignment: 0.5,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(softwareDecoding);
     await tester.pumpAndSettle();
 

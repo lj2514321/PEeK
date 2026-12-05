@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:embyplayer/src/core/presentation/app_chrome.dart';
 import 'package:embyplayer/src/core/presentation/app_glass.dart';
 import 'package:embyplayer/src/core/presentation/app_theme.dart';
@@ -46,39 +44,53 @@ class PeekSubpageTopBar extends StatelessWidget {
           curve: Curves.easeOutCubic,
           builder: (context, t, _) {
             final barContent = Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
+              padding: const EdgeInsets.only(right: 8),
               child: Row(
                 children: [
-                  Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(
-                        alpha: 0.14 + (0.06 * (1 - t)),
-                      ),
-                      borderRadius: AppRadius.borderRadius,
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.30),
-                        width: 1,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.28 * (1 - t)),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onBack,
+                    child: SizedBox(
+                      height: AppChrome.windowControlsHeight,
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 8),
+                        child: Center(
+                          child: Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(
+                                alpha: 0.14 + (0.06 * (1 - t)),
+                              ),
+                              borderRadius: AppRadius.borderRadius,
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.30),
+                                width: 1,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(
+                                    alpha: 0.28 * (1 - t),
+                                  ),
+                                  blurRadius: 12,
+                                  offset: const Offset(0, 4),
+                                ),
+                              ],
+                            ),
+                            child: IconButton(
+                              key: backButtonKey,
+                              tooltip: '返回',
+                              padding: EdgeInsets.zero,
+                              icon: const Icon(
+                                Icons.arrow_back_rounded,
+                                color: Colors.white,
+                                size: 20,
+                              ),
+                              onPressed: onBack,
+                            ),
+                          ),
                         ),
-                      ],
-                    ),
-                    child: IconButton(
-                      key: backButtonKey,
-                      tooltip: '返回',
-                      padding: EdgeInsets.zero,
-                      icon: const Icon(
-                        Icons.arrow_back_rounded,
-                        color: Colors.white,
-                        size: 20,
                       ),
-                      onPressed: onBack,
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -112,44 +124,61 @@ class PeekSubpageTopBar extends StatelessWidget {
               ),
             );
 
-            return Container(
-              height: AppChrome.windowControlsHeight,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Colors.white.withValues(alpha: 0.18 * t),
-                    Colors.white.withValues(alpha: 0.06 * t),
-                  ],
-                ),
-                borderRadius: AppRadius.borderRadius,
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.32 * t),
-                  width: 1.2,
-                ),
-                boxShadow: t > 0.02
-                    ? [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.28 * t),
-                          blurRadius: 28,
-                          offset: const Offset(0, 10),
+            final glassBackdrop = RepaintBoundary(
+              child: LiquidGlassShadow(
+                radius: AppRadius.capsule,
+                elevated: true,
+                intensity: 1.0,
+                child: ClipRRect(
+                  borderRadius: AppRadius.borderRadius,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Positioned.fill(
+                        child: PeekChromeBlurGate(
+                          filter: AppGlass.liquidFilter(AppGlass.blurPanel),
+                          paused: t < 0.995,
+                          restoreFrameDelay: 1,
                         ),
-                      ]
-                    : const [],
+                      ),
+                      Positioned.fill(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: AppRadius.borderRadius,
+                            gradient: AppGlass.liquidMeniscusGradient(
+                              elevated: true,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const Positioned.fill(
+                        child: LiquidGlassRim(
+                          radius: AppRadius.capsule,
+                          intensity: 1.0,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              child: t <= 0.01
-                  ? barContent
-                  : ClipRRect(
-                      borderRadius: AppRadius.borderRadius,
-                      child: BackdropFilter(
-                        filter: ImageFilter.blur(
-                          sigmaX: AppGlass.blurPanel,
-                          sigmaY: AppGlass.blurPanel,
-                        ),
-                        child: barContent,
+            );
+
+            return SizedBox(
+              height: AppChrome.windowControlsHeight,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (t > 0.01)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: t >= 0.999
+                            ? glassBackdrop
+                            : Opacity(opacity: t, child: glassBackdrop),
                       ),
                     ),
+                  barContent,
+                ],
+              ),
             );
           },
         ),

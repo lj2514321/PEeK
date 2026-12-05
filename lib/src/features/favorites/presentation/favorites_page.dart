@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:embyplayer/src/core/presentation/app_glass.dart';
+import 'package:embyplayer/src/core/presentation/app_chrome.dart';
 import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/app/app_providers.dart';
 import 'package:embyplayer/src/core/presentation/peek_media_image.dart';
@@ -14,6 +17,7 @@ import 'package:embyplayer/src/features/servers/data/media_library_service.dart'
 import 'package:embyplayer/src/core/domain/media_item.dart';
 import 'package:embyplayer/src/core/domain/server.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class FavoritesPage extends ConsumerStatefulWidget {
@@ -35,7 +39,7 @@ class FavoritesPage extends ConsumerStatefulWidget {
 }
 
 class FavoritesPageState extends ConsumerState<FavoritesPage>
-    implements PeekScrollableTab {
+    implements PeekScrollableTab, PeekRefreshableTab {
   static const _pageSize = 60;
 
   final _scrollController = SmoothScrollController();
@@ -88,6 +92,14 @@ class FavoritesPageState extends ConsumerState<FavoritesPage>
   }
 
   Future<void> refresh() => _loadFavorites(forceRefresh: true);
+
+  @override
+  void refreshOnReconnect() {
+    if (!mounted) return;
+    if (_error != null || _items.isEmpty) {
+      unawaited(refresh());
+    }
+  }
 
   @override
   void scrollToTop() {
@@ -318,22 +330,25 @@ class FavoritesPageState extends ConsumerState<FavoritesPage>
       );
     }
 
+    final topInset = ShellChromeInsets.topOf(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final horizontalPadding = constraints.maxWidth < 720 ? 20.0 : 32.0;
         return RefreshIndicator(
+          edgeOffset: topInset,
           onRefresh: refresh,
           child: PeekSmoothScroll(
             controller: _scrollController,
             child: CustomScrollView(
               key: const PageStorageKey('favorites-scroll-view'),
               controller: _scrollController,
+              scrollCacheExtent: const ScrollCacheExtent.pixels(600),
               physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
                 SliverPadding(
                   padding: EdgeInsets.fromLTRB(
                     horizontalPadding,
-                    28,
+                    28 + topInset,
                     horizontalPadding,
                     20,
                   ),
@@ -590,6 +605,10 @@ class _FavoriteMediaCard extends StatelessWidget {
         uri: item.imageUri,
         headers: item.imageHeaders,
         kind: PeekMediaImageKind.poster,
+        memCacheWidth: 320,
+        fadeInDuration: Duration.zero,
+        fadeOutDuration: Duration.zero,
+        budgeted: true,
         fit: BoxFit.cover,
         placeholderIcon: _kindIcon(item.kind),
       ),
@@ -751,6 +770,10 @@ class _FavoriteActorChipCard extends StatelessWidget {
                         uri: actor.imageUri,
                         headers: actor.imageHeaders,
                         kind: PeekMediaImageKind.person,
+                        memCacheWidth: 240,
+                        fadeInDuration: Duration.zero,
+                        fadeOutDuration: Duration.zero,
+                        budgeted: true,
                         placeholderBackground: AppColors.surfaceHigh,
                       ),
                     ),

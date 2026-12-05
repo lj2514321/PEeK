@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -61,16 +62,21 @@ class JsonFileMediaCacheStore implements MediaCacheStore {
     Directory? directory,
     DateTime Function()? clock,
     this.maxEntries = 180,
+    this.persistDebounce = Duration.zero,
   }) : _directory = directory ?? _defaultDirectory(),
        _clock = clock ?? DateTime.now;
 
   final Directory _directory;
   final DateTime Function() _clock;
   final int maxEntries;
+  final Duration persistDebounce;
 
   Map<String, MediaCacheEntry>? _entries;
   Future<Map<String, MediaCacheEntry>>? _loadFuture;
   Future<void> _writeQueue = Future.value();
+  Timer? _persistTimer;
+  bool _persistDirty = false;
+  bool _disposed = false;
 
   File get _file =>
       File('${_directory.path}${Platform.pathSeparator}media_cache_v1.json');
@@ -102,7 +108,11 @@ class JsonFileMediaCacheStore implements MediaCacheStore {
         entries.remove(entry.key);
       }
     }
-    await _persist(entries);
+    if (persistDebounce <= Duration.zero) {
+      await _persistNow(entries);
+    } else {
+      _scheduleDebouncedPersist();
+    }
   }
 
   @override
@@ -113,7 +123,47 @@ class JsonFileMediaCacheStore implements MediaCacheStore {
     } else {
       entries.clear();
     }
-    await _persist(entries);
+    if (persistDebounce <= Duration.zero) {
+      await _persistNow(entries);
+    } else {
+      _scheduleDebouncedPersist();
+    }
+  }
+
+  void _scheduleDebouncedPersist() {
+    if (_disposed) return;
+    _persistDirty = true;
+    _persistTimer?.cancel();
+    _persistTimer = Timer(persistDebounce, () {
+      _persistTimer = null;
+      unawaited(_flushPending());
+    });
+  }
+
+  Future<void> _flushPending() async {
+    if (!_persistDirty) return;
+    final entries = _entries;
+    if (entries == null) {
+      _persistDirty = false;
+      return;
+    }
+    _persistDirty = false;
+    await _persistNow(entries);
+  }
+
+  /// Immediately writes any pending debounced changes and waits for queued I/O.
+  Future<void> flush() async {
+    _persistTimer?.cancel();
+    _persistTimer = null;
+    await _flushPending();
+    await _writeQueue;
+  }
+
+  /// Cancels pending debounce timers when the owner scope shuts down.
+  void dispose() {
+    _disposed = true;
+    _persistTimer?.cancel();
+    _persistTimer = null;
   }
 
   Future<Map<String, MediaCacheEntry>> _load() {
@@ -151,20 +201,24 @@ class JsonFileMediaCacheStore implements MediaCacheStore {
     return entries;
   }
 
-  Future<void> _persist(Map<String, MediaCacheEntry> entries) {
-    final snapshot = jsonEncode({
-      'version': 1,
-      'entries': {
-        for (final entry in entries.entries)
-          entry.key: {
-            'storedAt': entry.value.storedAt.toUtc().toIso8601String(),
-            'payload': entry.value.payload,
-          },
-      },
-    });
+  Future<void> _persistNow(Map<String, MediaCacheEntry> entries) {
     _writeQueue = _writeQueue.catchError((_) {}).then((_) async {
-      await _directory.create(recursive: true);
-      await _file.writeAsString(snapshot, flush: true);
+      try {
+        final snapshot = jsonEncode({
+          'version': 1,
+          'entries': {
+            for (final entry in entries.entries)
+              entry.key: {
+                'storedAt': entry.value.storedAt.toUtc().toIso8601String(),
+                'payload': entry.value.payload,
+              },
+          },
+        });
+        await _directory.create(recursive: true);
+        await _file.writeAsString(snapshot, flush: false);
+      } on FileSystemException {
+        // Cache writes are an optimization and must not crash callers.
+      }
     });
     return _writeQueue;
   }

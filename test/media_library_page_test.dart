@@ -1,6 +1,8 @@
 import 'package:dio/dio.dart';
+import 'package:embyplayer/src/app/glass.dart';
 import 'package:embyplayer/src/app/theme.dart';
 import 'package:embyplayer/src/app/app_providers.dart';
+import 'package:embyplayer/src/features/library/presentation/media_library_controls.dart';
 import 'package:embyplayer/src/features/library/presentation/media_library_page.dart';
 import 'package:embyplayer/src/features/local_library/data/local_media_library_service.dart';
 import 'package:embyplayer/src/features/local_library/data/local_media_library_store.dart';
@@ -527,6 +529,43 @@ void main() {
 
       expect(find.text('电影 1'), findsOneWidget);
       expect(remoteService.requestedParentIds.last, 'library-1');
+    },
+  );
+
+  testWidgets(
+    'LibraryBulkActionBar uses Liquid Glass capsule and only enables BackdropFilter while active',
+    (tester) async {
+      Widget buildBar({required bool active}) => MaterialApp(
+        theme: AppTheme.dark(),
+        home: Scaffold(
+          body: Center(
+            child: LibraryBulkActionBar(
+              selectedCount: 2,
+              allLoadedSelected: false,
+              busyLabel: null,
+              favoriteTarget: true,
+              playedTarget: true,
+              showUserStates: true,
+              active: active,
+              onSelectAll: _noop,
+              onFavorite: _noop,
+              onPlayed: _noop,
+              onDelete: _noop,
+              onPlayQueue: _noop,
+              onClose: _noop,
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(buildBar(active: false));
+      expect(find.byType(VisionGlassCapsuleIsland), findsOneWidget);
+      expect(find.byType(LiquidGlassRim), findsWidgets);
+      expect(find.byType(BackdropFilter), findsNothing);
+
+      await tester.pumpWidget(buildBar(active: true));
+      expect(find.byType(VisionGlassCapsuleIsland), findsOneWidget);
+      expect(find.byType(BackdropFilter), findsOneWidget);
     },
   );
 }

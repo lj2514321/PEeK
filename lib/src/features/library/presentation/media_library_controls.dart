@@ -233,17 +233,14 @@ class _ToolbarAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return OutlinedButton.icon(
+    return _LiquidGlassPillButton(
+      icon: icon,
+      label: label,
       onPressed: onPressed,
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size(0, 44),
-        backgroundColor: selected
-            ? AppColors.spotlight.withValues(alpha: 0.12)
-            : null,
-        foregroundColor: selected ? AppColors.spotlight : null,
-      ),
-      icon: Icon(icon, size: 19),
-      label: Text(label),
+      selected: selected,
+      minHeight: 44,
+      radius: AppRadius.button,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
     );
   }
 }
@@ -350,6 +347,7 @@ class LibraryBulkActionBar extends StatelessWidget {
     required this.favoriteTarget,
     required this.playedTarget,
     required this.showUserStates,
+    this.active = true,
     required this.onSelectAll,
     required this.onFavorite,
     required this.onPlayed,
@@ -364,6 +362,7 @@ class LibraryBulkActionBar extends StatelessWidget {
   final bool favoriteTarget;
   final bool playedTarget;
   final bool showUserStates;
+  final bool active;
   final VoidCallback onSelectAll;
   final VoidCallback onFavorite;
   final VoidCallback onPlayed;
@@ -374,99 +373,333 @@ class LibraryBulkActionBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final busy = busyLabel != null;
+    final hasSelection = selectedCount > 0 && !busy;
     return Material(
-      color: Colors.transparent,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: AppGlass.visionOSDecoration(
-          radius: AppRadius.capsule,
-          elevated: true,
-          glowColor: AppColors.glowBlue.withValues(alpha: 0x40 / 255),
-          borderOpacity: 0.35,
-        ),
+      type: MaterialType.transparency,
+      child: VisionGlassCapsuleIsland(
+        margin: EdgeInsets.zero,
+        radius: AppRadius.capsule,
+        blur: AppGlass.blurImmersive,
+        enableBlur: active,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
         child: Wrap(
-          spacing: 10,
-          runSpacing: 10,
+          spacing: 8,
+          runSpacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,
           alignment: WrapAlignment.center,
           children: [
-            if (busy)
-              const SizedBox.square(
-                dimension: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            else
-              const Icon(
-                Icons.check_circle_rounded,
-                size: 20,
-                color: AppColors.spotlight,
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+              decoration: BoxDecoration(
+                color: AppColors.spotlight.withValues(alpha: 0.14),
+                borderRadius: AppRadius.borderCapsule,
+                border: Border.all(
+                  color: AppColors.spotlight.withValues(alpha: 0.34),
+                  width: 1.0,
+                ),
               ),
-            Text(
-              busy ? '$busyLabel…' : '已选择 $selectedCount 项',
-              style: const TextStyle(
-                fontWeight: FontWeight.w600,
-                fontSize: 13.5,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (busy)
+                    const SizedBox.square(
+                      dimension: 15,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  else
+                    const Icon(
+                      Icons.check_circle_rounded,
+                      size: 16,
+                      color: AppColors.spotlight,
+                    ),
+                  const SizedBox(width: 7),
+                  Text(
+                    busy ? '$busyLabel…' : '已选择 $selectedCount 项',
+                    style: AppTextStyles.tabular(
+                      const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(width: 2),
-            TextButton.icon(
+            _LiquidGlassPillButton(
+              icon: Icons.select_all_rounded,
+              label: '全选已加载',
+              subtle: true,
               onPressed: busy || allLoadedSelected ? null : onSelectAll,
-              icon: const Icon(Icons.select_all_rounded, size: 18),
-              label: const Text('全选已加载'),
             ),
-            OutlinedButton.icon(
+            const _GlassHairlineDivider(),
+            _LiquidGlassPillButton(
               key: const ValueKey('bulk-play-queue-button'),
-              onPressed: busy || selectedCount == 0 ? null : onPlayQueue,
-              icon: const Icon(Icons.playlist_play_rounded, size: 18),
-              label: const Text('连续播放'),
+              icon: Icons.playlist_play_rounded,
+              label: '连续播放',
+              selected: hasSelection,
+              onPressed: hasSelection ? onPlayQueue : null,
             ),
             if (showUserStates) ...[
-              OutlinedButton.icon(
+              _LiquidGlassPillButton(
                 key: const ValueKey('bulk-favorite-button'),
-                onPressed: busy || selectedCount == 0 ? null : onFavorite,
-                icon: Icon(
-                  favoriteTarget
-                      ? Icons.favorite_border_rounded
-                      : Icons.heart_broken_rounded,
-                  size: 18,
-                ),
-                label: Text(favoriteTarget ? '收藏' : '取消收藏'),
+                icon: favoriteTarget
+                    ? Icons.favorite_border_rounded
+                    : Icons.heart_broken_rounded,
+                label: favoriteTarget ? '收藏' : '取消收藏',
+                onPressed: hasSelection ? onFavorite : null,
               ),
-              OutlinedButton.icon(
+              _LiquidGlassPillButton(
                 key: const ValueKey('bulk-played-button'),
-                onPressed: busy || selectedCount == 0 ? null : onPlayed,
-                icon: Icon(
-                  playedTarget
-                      ? Icons.done_all_rounded
-                      : Icons.remove_done_rounded,
-                  size: 18,
-                ),
-                label: Text(playedTarget ? '标为已观看' : '标为未观看'),
+                icon: playedTarget
+                    ? Icons.done_all_rounded
+                    : Icons.remove_done_rounded,
+                label: playedTarget ? '标为已观看' : '标为未观看',
+                onPressed: hasSelection ? onPlayed : null,
               ),
             ],
-            OutlinedButton.icon(
+            _LiquidGlassPillButton(
               key: const ValueKey('bulk-delete-button'),
-              onPressed: busy || selectedCount == 0 ? null : onDelete,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.error,
-                side: BorderSide(color: AppColors.error.withValues(alpha: 0.4)),
-              ),
-              icon: const Icon(
-                Icons.delete_outline_rounded,
-                size: 18,
-                color: AppColors.error,
-              ),
-              label: const Text(
-                '批量删除',
-                style: TextStyle(color: AppColors.error),
-              ),
+              icon: Icons.delete_outline_rounded,
+              label: '批量删除',
+              destructive: true,
+              onPressed: hasSelection ? onDelete : null,
             ),
-            IconButton(
+            const _GlassHairlineDivider(),
+            _LiquidGlassCircleCloseButton(
               tooltip: '退出批量选择',
               onPressed: busy ? null : onClose,
-              icon: const Icon(Icons.close_rounded, size: 19),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _GlassHairlineDivider extends StatelessWidget {
+  const _GlassHairlineDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 1,
+      height: 22,
+      color: Colors.white.withValues(alpha: 0.14),
+    );
+  }
+}
+
+class _LiquidGlassPillButton extends StatefulWidget {
+  const _LiquidGlassPillButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    this.selected = false,
+    this.subtle = false,
+    this.destructive = false,
+    this.minHeight = 36,
+    this.radius = AppRadius.capsule,
+    this.padding = const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+  final bool selected;
+  final bool subtle;
+  final bool destructive;
+  final double minHeight;
+  final double radius;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  State<_LiquidGlassPillButton> createState() => _LiquidGlassPillButtonState();
+}
+
+class _LiquidGlassPillButtonState extends State<_LiquidGlassPillButton> {
+  bool _hovered = false;
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.onPressed != null;
+    final borderRadius = BorderRadius.circular(widget.radius);
+    final Color? accent = widget.destructive
+        ? AppColors.error
+        : (widget.selected ? AppColors.spotlight : null);
+    final Color foreground = widget.destructive
+        ? AppColors.error
+        : (widget.selected ? AppColors.spotlightLight : AppColors.textPrimary);
+    final Color baseTint;
+    if (widget.destructive) {
+      baseTint = AppColors.error.withValues(alpha: _hovered ? 0.20 : 0.12);
+    } else if (widget.selected) {
+      baseTint = AppColors.spotlight.withValues(alpha: _hovered ? 0.24 : 0.16);
+    } else if (widget.subtle) {
+      baseTint = Colors.white.withValues(alpha: _hovered ? 0.10 : 0.04);
+    } else {
+      baseTint = Colors.white.withValues(alpha: _hovered ? 0.14 : 0.07);
+    }
+    final rimIntensity = !enabled
+        ? 0.35
+        : (widget.selected || _hovered ? 0.95 : (widget.subtle ? 0.55 : 0.78));
+
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: widget.label,
+      child: MouseRegion(
+        onEnter: enabled ? (_) => setState(() => _hovered = true) : null,
+        onExit: (_) => setState(() {
+          _hovered = false;
+          _pressed = false;
+        }),
+        child: AnimatedOpacity(
+          duration: AppMotion.fast,
+          opacity: enabled ? 1.0 : 0.42,
+          child: AnimatedScale(
+            scale: _pressed && enabled ? 0.97 : 1.0,
+            duration: AppMotion.fast,
+            curve: AppMotion.enterCurve,
+            child: ClipRRect(
+              borderRadius: borderRadius,
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: borderRadius,
+                        gradient: AppGlass.liquidMeniscusGradient(
+                          tint: baseTint,
+                          selected: widget.selected,
+                          intensity: widget.subtle ? 0.55 : 0.85,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Material(
+                    type: MaterialType.transparency,
+                    child: InkWell(
+                      onTap: widget.onPressed,
+                      onHighlightChanged: (active) {
+                        if (mounted) setState(() => _pressed = active);
+                      },
+                      borderRadius: borderRadius,
+                      splashColor: (accent ?? Colors.white).withValues(
+                        alpha: 0.14,
+                      ),
+                      highlightColor: Colors.transparent,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: widget.minHeight,
+                        ),
+                        child: Padding(
+                          padding: widget.padding,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(widget.icon, size: 17, color: foreground),
+                              const SizedBox(width: 6),
+                              Text(
+                                widget.label,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: widget.selected
+                                      ? FontWeight.w700
+                                      : FontWeight.w600,
+                                  color: foreground,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned.fill(
+                    child: LiquidGlassRim(
+                      borderRadius: borderRadius,
+                      intensity: rimIntensity,
+                      accentColor: accent,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LiquidGlassCircleCloseButton extends StatefulWidget {
+  const _LiquidGlassCircleCloseButton({
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final VoidCallback? onPressed;
+
+  @override
+  State<_LiquidGlassCircleCloseButton> createState() =>
+      _LiquidGlassCircleCloseButtonState();
+}
+
+class _LiquidGlassCircleCloseButtonState
+    extends State<_LiquidGlassCircleCloseButton> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.onPressed != null;
+    final borderRadius = AppRadius.borderCapsule;
+    return Tooltip(
+      message: widget.tooltip,
+      child: MouseRegion(
+        onEnter: enabled ? (_) => setState(() => _hovered = true) : null,
+        onExit: (_) => setState(() => _hovered = false),
+        child: ClipRRect(
+          borderRadius: borderRadius,
+          child: SizedBox.square(
+            dimension: 34,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: borderRadius,
+                    color: Colors.white.withValues(
+                      alpha: _hovered ? 0.16 : 0.08,
+                    ),
+                  ),
+                ),
+                Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(
+                    onTap: widget.onPressed,
+                    borderRadius: borderRadius,
+                    child: Icon(
+                      Icons.close_rounded,
+                      size: 18,
+                      color: enabled
+                          ? AppColors.textPrimary
+                          : AppColors.textTertiary,
+                    ),
+                  ),
+                ),
+                Positioned.fill(
+                  child: LiquidGlassRim(
+                    borderRadius: borderRadius,
+                    intensity: _hovered ? 0.9 : 0.65,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

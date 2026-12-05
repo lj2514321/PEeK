@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:embyplayer/src/core/presentation/app_glass.dart';
 import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:flutter/material.dart';
@@ -40,13 +38,10 @@ class PeekGlassDialogSurface extends StatelessWidget {
         maxWidth: maxWidth,
         maxHeight: maxHeight ?? double.infinity,
       ),
-      child: Container(
-        decoration: AppGlass.visionOSDecoration(
-          radius: AppRadius.stage,
-          elevated: true,
-          borderOpacity: borderOpacity,
-          glowColor: glowColor,
-        ),
+      child: LiquidGlassShadow(
+        radius: AppRadius.stage,
+        elevated: true,
+        glowColor: glowColor,
         child: ClipRRect(
           borderRadius: AppRadius.borderStage,
           child: Stack(
@@ -54,11 +49,28 @@ class PeekGlassDialogSurface extends StatelessWidget {
               if (blur > 0)
                 Positioned.fill(
                   child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+                    filter: AppGlass.liquidFilter(blur),
                     child: const SizedBox.expand(),
                   ),
                 ),
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: AppRadius.borderStage,
+                    gradient: AppGlass.liquidMeniscusGradient(
+                      tint: AppColors.canvas.withValues(alpha: 0.24),
+                      elevated: true,
+                    ),
+                  ),
+                ),
+              ),
               content,
+              Positioned.fill(
+                child: LiquidGlassRim(
+                  radius: AppRadius.stage,
+                  intensity: (borderOpacity / 0.32).clamp(0.4, 1.2),
+                ),
+              ),
             ],
           ),
         ),

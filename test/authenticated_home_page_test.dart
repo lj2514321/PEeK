@@ -1,9 +1,13 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:embyplayer/src/app/glass.dart';
 import 'package:embyplayer/src/app/theme.dart';
 import 'package:embyplayer/src/app/app_providers.dart';
+import 'package:embyplayer/src/core/presentation/peek_motion.dart';
 import 'package:embyplayer/src/features/home/presentation/authenticated_home_page.dart';
+import 'package:embyplayer/src/features/home/presentation/home_hero_carousel.dart';
+import 'package:embyplayer/src/features/home/presentation/home_media_tracks.dart';
 import 'package:embyplayer/src/features/servers/data/media_library_service.dart';
 import 'package:embyplayer/src/core/domain/media_item.dart';
 import 'package:embyplayer/src/core/domain/server.dart';
@@ -174,6 +178,92 @@ void main() {
 
     expect(expired, isTrue);
   });
+
+  testWidgets(
+    'continue watching and recently added tracks use Liquid Glass panels that pause blur during transitions',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(() {
+        while (PeekSharedFlight.routeTransitionActive.value) {
+          PeekSharedFlight.endRouteTransition();
+        }
+      });
+
+      await tester.pumpWidget(_homeApp(account, _HomeLibraryService()));
+      await tester.pumpAndSettle();
+
+      await _scrollTo(tester, '继续观看');
+      expect(find.text('继续观看'), findsOneWidget);
+      await _scrollTo(tester, '电影 · 最近添加');
+      expect(find.text('电影 · 最近添加'), findsOneWidget);
+
+      final trackFinder = find.byType(HomeMediaTrack);
+      expect(trackFinder, findsWidgets);
+      expect(
+        find.descendant(
+          of: trackFinder,
+          matching: find.byType(VisionLiquidGlassPanel),
+        ),
+        findsWidgets,
+      );
+      expect(
+        find.descendant(of: trackFinder, matching: find.byType(LiquidGlassRim)),
+        findsWidgets,
+      );
+      expect(
+        find.descendant(
+          of: trackFinder,
+          matching: find.byType(LiquidGlassShadow),
+        ),
+        findsWidgets,
+      );
+      expect(
+        find.descendant(of: trackFinder, matching: find.byType(BackdropFilter)),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
+    'hero carousel stays flush top and bottom without scaling or opacity seam mid-slide',
+    (tester) async {
+      await tester.pumpWidget(_homeApp(account, _HomeLibraryService()));
+      await tester.pumpAndSettle();
+
+      final heroFinder = find.byKey(const ValueKey('home-hero'));
+      final carouselFinder = find.byKey(
+        const ValueKey('daily-recommendation-carousel'),
+      );
+      expect(heroFinder, findsOneWidget);
+      expect(carouselFinder, findsOneWidget);
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(carouselFinder),
+      );
+      await gesture.moveBy(const Offset(-240, 0));
+      await tester.pump();
+
+      final heroRect = tester.getRect(heroFinder);
+      final visibleSlide = find.descendant(
+        of: carouselFinder,
+        matching: find.byKey(const ValueKey('hero-slide-recommendation-1')),
+      );
+      expect(visibleSlide, findsOneWidget);
+      final slideRect = tester.getRect(visibleSlide);
+      expect(slideRect.top, closeTo(heroRect.top, 0.5));
+      expect(slideRect.bottom, closeTo(heroRect.bottom, 0.5));
+      expect(
+        find.descendant(of: carouselFinder, matching: find.byType(Opacity)),
+        findsNothing,
+      );
+
+      await gesture.up();
+      await tester.pumpAndSettle();
+    },
+  );
 }
 
 Future<void> _scrollTo(WidgetTester tester, String text) async {

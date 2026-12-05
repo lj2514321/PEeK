@@ -146,42 +146,44 @@ class VisionLiquidGlassPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final borderRadius = BorderRadius.circular(radius);
-    return LiquidGlassShadow(
-      radius: radius,
-      elevated: true,
-      child: ClipRRect(
-        borderRadius: borderRadius,
-        child: Stack(
-          children: [
-            if (hasBackdropBlur && blur > 0)
-              Positioned.fill(
-                child: PeekGlassBlurGate(
-                  filter: AppGlass.liquidFilter(blur),
-                  pause: pauseBlurDuringTransition,
+    return RepaintBoundary(
+      child: LiquidGlassShadow(
+        radius: radius,
+        elevated: true,
+        child: ClipRRect(
+          borderRadius: borderRadius,
+          child: Stack(
+            children: [
+              if (hasBackdropBlur && blur > 0)
+                Positioned.fill(
+                  child: PeekGlassBlurGate(
+                    filter: AppGlass.liquidFilter(blur),
+                    pause: pauseBlurDuringTransition,
+                  ),
                 ),
-              ),
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: borderRadius,
-                  gradient: AppGlass.liquidMeniscusGradient(
-                    tint: tint ?? AppColors.canvas.withValues(alpha: 0.14),
-                    elevated: true,
-                    topSheenOpacity: topAlpha,
-                    bottomSheenOpacity: bottomAlpha,
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: borderRadius,
+                    gradient: AppGlass.liquidMeniscusGradient(
+                      tint: tint ?? AppColors.canvas.withValues(alpha: 0.14),
+                      elevated: true,
+                      topSheenOpacity: topAlpha,
+                      bottomSheenOpacity: bottomAlpha,
+                    ),
                   ),
                 ),
               ),
-            ),
-            Padding(padding: padding ?? EdgeInsets.zero, child: child),
-            Positioned.fill(
-              child: LiquidGlassRim(
-                radius: radius,
-                intensity: (borderAlpha / 0.32).clamp(0.45, 1.2),
-                accentColor: accentColor,
+              Padding(padding: padding ?? EdgeInsets.zero, child: child),
+              Positioned.fill(
+                child: LiquidGlassRim(
+                  radius: radius,
+                  intensity: (borderAlpha / 0.32).clamp(0.45, 1.2),
+                  accentColor: accentColor,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -554,129 +556,116 @@ class _HomeHeroCarouselState extends State<HomeHeroCarousel> {
               child: SizedBox(
                 key: const ValueKey('home-hero'),
                 height: totalHeight,
-                child: VisionLiquidGlassPanel(
-                  radius: AppRadius.value,
-                  hasBackdropBlur: false,
-                  blur: AppGlass.blurImmersive,
-                  topAlpha: 0.16,
-                  bottomAlpha: 0.05,
-                  borderAlpha: 0.28,
-                  padding: EdgeInsets.zero,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      // Full-Bleed Panoramic Billboard PageView
-                      PageView.builder(
-                        key: const ValueKey('daily-recommendation-carousel'),
-                        controller: _controller,
-                        allowImplicitScrolling: false,
-                        itemCount: widget.items.length > 1
-                            ? _virtualItemCount
-                            : widget.items.length,
-                        onPageChanged: _onVirtualPageChanged,
-                        itemBuilder: (context, virtualIndex) {
-                          final realIndex = widget.items.isEmpty
-                              ? 0
-                              : virtualIndex % widget.items.length;
-                          final item = widget.items[realIndex];
-                          return AnimatedBuilder(
-                            animation: _controller,
-                            builder: (context, child) {
-                              double delta = 0.0;
-                              if (_controller.hasClients &&
-                                  _controller.position.haveDimensions) {
-                                final page =
-                                    _controller.page ??
-                                    _currentVirtualPage.toDouble();
-                                delta = (page - virtualIndex).clamp(-1.0, 1.0);
-                              }
-                              final deltaAbs = delta.abs();
-                              if (deltaAbs < 0.0005) {
-                                return child!;
-                              }
-                              final scale = 1.0 - (deltaAbs * 0.032);
-                              final opacity = (1.0 - (deltaAbs * 0.40)).clamp(
-                                0.0,
-                                1.0,
-                              );
-                              return Transform.scale(
-                                scale: scale,
-                                child: Opacity(opacity: opacity, child: child),
-                              );
-                            },
-                            child: RepaintBoundary(
-                              child: _HomeHero(
-                                key: ValueKey('hero-slide-${item.id}'),
-                                item: item,
-                                dailyRecommendation:
-                                    widget.dailyRecommendations,
-                                planning: widget.planningItemId == item.id,
-                                hovering: _hovering,
-                                hoveringListenable: _hoveringNotifier,
-                                onPlay: () => widget.onPlay(item),
-                                onDetails: () => widget.onDetails(item),
+                child: RepaintBoundary(
+                  child: LiquidGlassShadow(
+                    radius: AppRadius.value,
+                    elevated: true,
+                    child: ClipRRect(
+                      borderRadius: AppRadius.borderRadius,
+                      child: ColoredBox(
+                        color: AppColors.canvas,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            // Full-Bleed Panoramic Billboard PageView
+                            PageView.builder(
+                              key: const ValueKey(
+                                'daily-recommendation-carousel',
+                              ),
+                              controller: _controller,
+                              allowImplicitScrolling: false,
+                              itemCount: widget.items.length > 1
+                                  ? _virtualItemCount
+                                  : widget.items.length,
+                              onPageChanged: _onVirtualPageChanged,
+                              itemBuilder: (context, virtualIndex) {
+                                final realIndex = widget.items.isEmpty
+                                    ? 0
+                                    : virtualIndex % widget.items.length;
+                                final item = widget.items[realIndex];
+                                return RepaintBoundary(
+                                  child: _HomeHero(
+                                    key: ValueKey('hero-slide-${item.id}'),
+                                    item: item,
+                                    dailyRecommendation:
+                                        widget.dailyRecommendations,
+                                    planning: widget.planningItemId == item.id,
+                                    hovering: _hovering,
+                                    hoveringListenable: _hoveringNotifier,
+                                    onPlay: () => widget.onPlay(item),
+                                    onDetails: () => widget.onDetails(item),
+                                  ),
+                                );
+                              },
+                            ),
+
+                            // Edge Navigation Controls - seamlessly integrated into canvas edges (边缘隐形)
+                            if (widget.items.length > 1) ...[
+                              Positioned(
+                                left: compact ? 10 : 18,
+                                top: 0,
+                                bottom: 0,
+                                child: Center(
+                                  child: ValueListenableBuilder<bool>(
+                                    valueListenable: _hoveringNotifier,
+                                    builder: (context, isHovering, _) =>
+                                        _EdgeNavButton(
+                                          key: const ValueKey('hero-previous'),
+                                          icon: Icons.chevron_left_rounded,
+                                          tooltip: '上一条',
+                                          visible: isHovering,
+                                          onTap: () => unawaited(_move(-1)),
+                                        ),
+                                  ),
+                                ),
+                              ),
+                              Positioned(
+                                right: compact ? 10 : 18,
+                                top: 0,
+                                bottom: 0,
+                                child: Center(
+                                  child: ValueListenableBuilder<bool>(
+                                    valueListenable: _hoveringNotifier,
+                                    builder: (context, isHovering, _) =>
+                                        _EdgeNavButton(
+                                          key: const ValueKey('hero-next'),
+                                          icon: Icons.chevron_right_rounded,
+                                          tooltip: '下一条',
+                                          visible: isHovering,
+                                          onTap: () => unawaited(_move(1)),
+                                        ),
+                                  ),
+                                ),
+                              ),
+                            ],
+
+                            // Bottom-Right Integrated Index Dock
+                            if (widget.items.length > 1)
+                              Positioned(
+                                bottom: compact ? 16 : 22,
+                                right: compact ? 18 : 28,
+                                child: ValueListenableBuilder<int>(
+                                  valueListenable: _currentIndexNotifier,
+                                  builder: (context, currentIndex, _) =>
+                                      _HeroIndexDock(
+                                        currentIndex: currentIndex,
+                                        itemCount: widget.items.length,
+                                        onTapIndex: (i) =>
+                                            unawaited(_jumpToIndex(i)),
+                                      ),
+                                ),
+                              ),
+
+                            const Positioned.fill(
+                              child: LiquidGlassRim(
+                                radius: AppRadius.value,
+                                intensity: 0.88,
                               ),
                             ),
-                          );
-                        },
+                          ],
+                        ),
                       ),
-
-                      // Edge Navigation Controls - seamlessly integrated into canvas edges (边缘隐形)
-                      if (widget.items.length > 1) ...[
-                        Positioned(
-                          left: compact ? 10 : 18,
-                          top: 0,
-                          bottom: 0,
-                          child: Center(
-                            child: ValueListenableBuilder<bool>(
-                              valueListenable: _hoveringNotifier,
-                              builder: (context, isHovering, _) =>
-                                  _EdgeNavButton(
-                                    key: const ValueKey('hero-previous'),
-                                    icon: Icons.chevron_left_rounded,
-                                    tooltip: '上一条',
-                                    visible: isHovering,
-                                    onTap: () => unawaited(_move(-1)),
-                                  ),
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          right: compact ? 10 : 18,
-                          top: 0,
-                          bottom: 0,
-                          child: Center(
-                            child: ValueListenableBuilder<bool>(
-                              valueListenable: _hoveringNotifier,
-                              builder: (context, isHovering, _) =>
-                                  _EdgeNavButton(
-                                    key: const ValueKey('hero-next'),
-                                    icon: Icons.chevron_right_rounded,
-                                    tooltip: '下一条',
-                                    visible: isHovering,
-                                    onTap: () => unawaited(_move(1)),
-                                  ),
-                            ),
-                          ),
-                        ),
-                      ],
-
-                      // Bottom-Right Integrated Index Dock
-                      if (widget.items.length > 1)
-                        Positioned(
-                          bottom: compact ? 16 : 22,
-                          right: compact ? 18 : 28,
-                          child: ValueListenableBuilder<int>(
-                            valueListenable: _currentIndexNotifier,
-                            builder: (context, currentIndex, _) =>
-                                _HeroIndexDock(
-                                  currentIndex: currentIndex,
-                                  itemCount: widget.items.length,
-                                  onTapIndex: (i) => unawaited(_jumpToIndex(i)),
-                                ),
-                          ),
-                        ),
-                    ],
+                    ),
                   ),
                 ),
               ),

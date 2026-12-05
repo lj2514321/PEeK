@@ -1,10 +1,14 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:embyplayer/src/core/diagnostics/interaction_trace_log.dart';
+import 'package:embyplayer/src/core/presentation/peek_anchor_transition.dart';
 import 'package:embyplayer/src/core/presentation/peek_media_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 /// A three-stop ambient gradient palette derived from media artwork,
 /// pre-graded for the dark cinema canvas: a vibrant primary wash, a muted
@@ -52,6 +56,7 @@ abstract final class AmbientPaletteExtractor {
   static final LinkedHashMap<String, AmbientPalette> _cache =
       LinkedHashMap<String, AmbientPalette>();
   static final Set<String> _inFlight = <String>{};
+  static Future<void> _readbackQueue = Future<void>.value();
 
   /// Synchronous cache lookup; null when no palette has been extracted yet.
   static AmbientPalette? peek(Uri uri) => _cache[uri.toString()];
@@ -87,7 +92,7 @@ abstract final class AmbientPaletteExtractor {
       );
       final image = await _decode(provider).timeout(_decodeTimeout);
       try {
-        final palette = await derive(image);
+        final palette = await _enqueueReadback(() => derive(image));
         if (palette != null) {
           _cache[key] = palette;
           while (_cache.length > _cacheLimit) {
@@ -103,6 +108,40 @@ abstract final class AmbientPaletteExtractor {
     } finally {
       _inFlight.remove(key);
     }
+  }
+
+  static Future<T> _enqueueReadback<T>(Future<T> Function() task) {
+    final completer = Completer<T>();
+    _readbackQueue = _readbackQueue.catchError((_) {}).then((_) async {
+      try {
+        if (!Platform.environment.containsKey('FLUTTER_TEST')) {
+          var waited = false;
+          for (
+            var attempts = 0;
+            attempts < 20 &&
+                (PeekSharedFlight.glassBlurPaused ||
+                    InteractionTraceLog.instance.isScrollMotionActive);
+            attempts++
+          ) {
+            waited = true;
+            await Future<void>.delayed(const Duration(milliseconds: 120));
+          }
+          if (waited) {
+            await Future<void>.delayed(const Duration(milliseconds: 120));
+          }
+          final result = await SchedulerBinding.instance.scheduleTask<T>(
+            task,
+            Priority.idle,
+          );
+          completer.complete(result);
+        } else {
+          completer.complete(await task());
+        }
+      } catch (error, stackTrace) {
+        completer.completeError(error, stackTrace);
+      }
+    });
+    return completer.future;
   }
 
   static Future<ui.Image> _decode(ImageProvider provider) {

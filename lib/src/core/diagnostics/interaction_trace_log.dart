@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:embyplayer/src/core/storage/app_storage_path.dart';
@@ -31,6 +32,7 @@ class InteractionTraceLog {
     this.maxBytes = 512 * 1024,
     DateTime Function()? now,
     this.enabled,
+    @visibleForTesting this.bufferWritesForTesting,
   }) : _now = now ?? DateTime.now;
 
   static final InteractionTraceLog instance = InteractionTraceLog();
@@ -45,6 +47,7 @@ class InteractionTraceLog {
   final int maxBytes;
   final DateTime Function() _now;
   final bool? enabled;
+  final bool? bufferWritesForTesting;
 
   static const MethodChannel _nativeInputTraceChannel = MethodChannel(
     'peek/input_trace',
@@ -64,13 +67,34 @@ class InteractionTraceLog {
   Stopwatch? _eventLoopProbeWatch;
   bool _routeTransitionActive = false;
   bool _contentMotionActive = false;
+  int _scrollMotionCount = 0;
   String _motionSource = 'route';
   final List<int> _transitionBuildUs = <int>[];
   final List<int> _transitionRasterUs = <int>[];
   final List<int> _transitionTotalUs = <int>[];
+  final List<int> _transitionVsyncUs = <int>[];
+  final List<int> _transitionQueueUs = <int>[];
+  final List<String> _pendingLines = <String>[];
+  Timer? _flushTimer;
+  Future<void>? _activeFlushFuture;
+  int? _approxFileBytes;
+  int _resetEpoch = 0;
+
+  static const int _flushBatchSize = 64;
+  static const Duration _flushInterval = Duration(milliseconds: 250);
 
   bool get isEnabled =>
       enabled ?? debugOverrideEnabled ?? kPeekInteractionTraceEnabled;
+
+  bool get _syncDiskWrites {
+    if (bufferWritesForTesting != null) {
+      return !bufferWritesForTesting!;
+    }
+    return directory != null ||
+        debugOverrideDirectory != null ||
+        AppStoragePath.overrideDirectory != null ||
+        Platform.environment.containsKey('FLUTTER_TEST');
+  }
 
   bool get _canWriteToDisk =>
       directory != null ||
@@ -356,7 +380,31 @@ class InteractionTraceLog {
     _updateMotionAggregation(active, 'tab', wasAggregating);
   }
 
-  bool get _motionAggregating => _routeTransitionActive || _contentMotionActive;
+  /// Marks the start of a wheel/trackpad scroll spring animation.
+  void beginScrollMotion() {
+    final wasAggregating = _motionAggregating;
+    _scrollMotionCount++;
+    if (_scrollMotionCount == 1) {
+      _updateMotionAggregation(true, 'scroll', wasAggregating);
+    }
+  }
+
+  /// Marks the end of a wheel/trackpad scroll spring animation.
+  void endScrollMotion() {
+    if (_scrollMotionCount <= 0) return;
+    final wasAggregating = _motionAggregating;
+    _scrollMotionCount--;
+    if (_scrollMotionCount == 0 && wasAggregating) {
+      _updateMotionAggregation(false, 'scroll', wasAggregating);
+    }
+  }
+
+  bool get _scrollMotionActive => _scrollMotionCount > 0;
+
+  bool get isScrollMotionActive => _scrollMotionActive;
+
+  bool get _motionAggregating =>
+      _routeTransitionActive || _contentMotionActive || _scrollMotionActive;
 
   /// Opens an aggregation window on the first active signal and flushes it when
   /// the last one ends, so overlapping motion stays in one summary.
@@ -374,6 +422,8 @@ class InteractionTraceLog {
         _transitionBuildUs.clear();
         _transitionRasterUs.clear();
         _transitionTotalUs.clear();
+        _transitionVsyncUs.clear();
+        _transitionQueueUs.clear();
         _motionSource = source;
       } else if (!_motionSource.contains(source)) {
         _motionSource = '$_motionSource+$source';
@@ -389,11 +439,15 @@ class InteractionTraceLog {
       _transitionBuildUs.clear();
       _transitionRasterUs.clear();
       _transitionTotalUs.clear();
+      _transitionVsyncUs.clear();
+      _transitionQueueUs.clear();
       return;
     }
     final builds = List<int>.from(_transitionBuildUs)..sort();
     final rasters = List<int>.from(_transitionRasterUs)..sort();
     final totals = List<int>.from(_transitionTotalUs)..sort();
+    final vsyncs = List<int>.from(_transitionVsyncUs)..sort();
+    final queues = List<int>.from(_transitionQueueUs)..sort();
     final jankFrames = _transitionTotalUs.where((us) => us > 16667).length;
     final severeJankFrames = _transitionTotalUs
         .where((us) => us > 33333)
@@ -401,6 +455,8 @@ class InteractionTraceLog {
     _transitionBuildUs.clear();
     _transitionRasterUs.clear();
     _transitionTotalUs.clear();
+    _transitionVsyncUs.clear();
+    _transitionQueueUs.clear();
     record('transition_perf_summary', {
       'source': _motionSource,
       'frames': totals.length,
@@ -411,6 +467,9 @@ class InteractionTraceLog {
       'rasterP50Ms': _percentileMs(rasters, 0.50),
       'rasterP90Ms': _percentileMs(rasters, 0.90),
       'rasterMaxMs': _round1(rasters.last / 1000.0),
+      'vsyncP90Ms': vsyncs.isEmpty ? 0.0 : _percentileMs(vsyncs, 0.90),
+      'queueP90Ms': queues.isEmpty ? 0.0 : _percentileMs(queues, 0.90),
+      'queueMaxMs': queues.isEmpty ? 0.0 : _round1(queues.last / 1000.0),
       'totalP50Ms': _percentileMs(totals, 0.50),
       'totalP90Ms': _percentileMs(totals, 0.90),
       'totalMaxMs': _round1(totals.last / 1000.0),
@@ -418,11 +477,19 @@ class InteractionTraceLog {
     });
   }
 
-  void _recordTransitionTimingMicros(int buildUs, int rasterUs, int totalUs) {
+  void _recordTransitionTimingMicros(
+    int buildUs,
+    int rasterUs,
+    int totalUs, {
+    int vsyncUs = 0,
+    int queueUs = 0,
+  }) {
     if (!_motionAggregating) return;
     _transitionBuildUs.add(buildUs);
     _transitionRasterUs.add(rasterUs);
     _transitionTotalUs.add(totalUs);
+    _transitionVsyncUs.add(vsyncUs);
+    _transitionQueueUs.add(queueUs);
   }
 
   @visibleForTesting
@@ -442,21 +509,36 @@ class InteractionTraceLog {
   void _handleFrameTimings(List<FrameTiming> timings) {
     if (!isEnabled) return;
     for (final timing in timings) {
+      final vsyncUs = math.max(0, timing.vsyncOverhead.inMicroseconds);
+      final buildFinishUs = timing.timestampInMicroseconds(
+        ui.FramePhase.buildFinish,
+      );
+      final rasterStartUs = timing.timestampInMicroseconds(
+        ui.FramePhase.rasterStart,
+      );
+      final queueUs = math.max(0, rasterStartUs - buildFinishUs);
+
       if (_motionAggregating) {
         _recordTransitionTimingMicros(
           timing.buildDuration.inMicroseconds,
           timing.rasterDuration.inMicroseconds,
           timing.totalSpan.inMicroseconds,
+          vsyncUs: vsyncUs,
+          queueUs: queueUs,
         );
       }
-      if (!_shouldTraceGlobalEvents) continue;
       final totalMs = timing.totalSpan.inMilliseconds;
-      if (totalMs < 80) continue;
+      final shouldLog =
+          (totalMs >= 80 && _shouldTraceGlobalEvents) ||
+          (_motionAggregating && totalMs >= 34);
+      if (!shouldLog) continue;
       record('ui_frame_stall', {
         'elapsedMs': ?_activeDetailStopwatch?.elapsedMilliseconds,
         'motion': _motionAggregating ? _motionSource : null,
         'buildMs': timing.buildDuration.inMilliseconds,
         'rasterMs': timing.rasterDuration.inMilliseconds,
+        'vsyncOverheadMs': _round1(vsyncUs / 1000.0),
+        'queueWaitMs': _round1(queueUs / 1000.0),
         'totalMs': totalMs,
         'detail': ?_safeSnapshot(),
       });
@@ -500,7 +582,18 @@ class InteractionTraceLog {
     return summary;
   }
 
-  /// Appends a trace record synchronously to `interaction_trace.log`.
+  File _logFileIn(Directory dir) =>
+      File('${dir.path}${Platform.pathSeparator}interaction_trace.log');
+
+  File _previousFileIn(Directory dir) => File(
+    '${dir.path}${Platform.pathSeparator}interaction_trace.previous.log',
+  );
+
+  /// Appends a trace record to `interaction_trace.log`.
+  ///
+  /// Uses non-blocking coalesced async disk I/O in production builds so pointer
+  /// and scroll telemetry never stall the UI thread; keeps synchronous writes in
+  /// unit/widget tests for deterministic assertions.
   void record(String event, [Map<String, Object?> fields = const {}]) {
     if (!isEnabled || !_canWriteToDisk) return;
     final dir = _resolvedDirectory;
@@ -513,16 +606,32 @@ class InteractionTraceLog {
     };
     final line = '${jsonEncode(record)}\n';
 
+    if (_syncDiskWrites) {
+      _writeSync(dir, line);
+      return;
+    }
+
+    _pendingLines.add(line);
+    if (_pendingLines.length >= _flushBatchSize) {
+      _flushTimer?.cancel();
+      _flushTimer = null;
+      unawaited(_ensureFlushedAsync(dir));
+      return;
+    }
+    _flushTimer ??= Timer(_flushInterval, () {
+      _flushTimer = null;
+      final targetDir = _resolvedDirectory ?? dir;
+      unawaited(_ensureFlushedAsync(targetDir));
+    });
+  }
+
+  void _writeSync(Directory dir, String line) {
     try {
       if (!dir.existsSync()) {
         dir.createSync(recursive: true);
       }
-      final file = File(
-        '${dir.path}${Platform.pathSeparator}interaction_trace.log',
-      );
-      final prev = File(
-        '${dir.path}${Platform.pathSeparator}interaction_trace.previous.log',
-      );
+      final file = _logFileIn(dir);
+      final prev = _previousFileIn(dir);
       final incomingBytes = utf8.encode(line).length;
       if (file.existsSync() && file.lengthSync() + incomingBytes > maxBytes) {
         if (prev.existsSync()) prev.deleteSync();
@@ -534,6 +643,96 @@ class InteractionTraceLog {
     } catch (_) {
       // Ignore unexpected serialization or filesystem issues.
     }
+  }
+
+  Future<void> _ensureFlushedAsync(Directory dir) {
+    final inFlight = _activeFlushFuture;
+    if (inFlight != null) {
+      return inFlight;
+    }
+    final epoch = _resetEpoch;
+    final future = _flushLoop(dir, epoch);
+    _activeFlushFuture = future;
+    return future.whenComplete(() {
+      if (identical(_activeFlushFuture, future)) {
+        _activeFlushFuture = null;
+      }
+      if (epoch == _resetEpoch &&
+          _pendingLines.isNotEmpty &&
+          _flushTimer == null) {
+        _flushTimer = Timer(_flushInterval, () {
+          _flushTimer = null;
+          if (epoch != _resetEpoch) return;
+          unawaited(_ensureFlushedAsync(_resolvedDirectory ?? dir));
+        });
+      }
+    });
+  }
+
+  Future<void> _flushLoop(Directory dir, int epoch) async {
+    while (epoch == _resetEpoch && _pendingLines.isNotEmpty) {
+      final chunk = _pendingLines.join();
+      _pendingLines.clear();
+      await _writeChunkAsync(dir, chunk, epoch);
+    }
+  }
+
+  Future<void> _writeChunkAsync(Directory dir, String chunk, int epoch) async {
+    try {
+      if (epoch != _resetEpoch) return;
+      if (!await dir.exists()) {
+        await dir.create(recursive: true);
+      }
+      if (epoch != _resetEpoch) return;
+      final file = _logFileIn(dir);
+      final prev = _previousFileIn(dir);
+      final incomingBytes = utf8.encode(chunk).length;
+      final currentBytes =
+          _approxFileBytes ?? (await file.exists() ? await file.length() : 0);
+      if (epoch != _resetEpoch) return;
+      if (currentBytes > 0 && currentBytes + incomingBytes > maxBytes) {
+        if (await prev.exists()) {
+          await prev.delete();
+        }
+        if (await file.exists()) {
+          await file.rename(prev.path);
+        }
+        _approxFileBytes = 0;
+      }
+      await file.writeAsString(chunk, mode: FileMode.append, flush: false);
+      _approxFileBytes = (_approxFileBytes ?? currentBytes) + incomingBytes;
+    } on FileSystemException {
+      // Telemetry failures must never disrupt interaction.
+    } catch (_) {
+      // Ignore unexpected serialization or filesystem issues.
+    }
+  }
+
+  @visibleForTesting
+  Future<void> flushForTesting() async {
+    _flushTimer?.cancel();
+    _flushTimer = null;
+    while (_pendingLines.isNotEmpty || _activeFlushFuture != null) {
+      final inFlight = _activeFlushFuture;
+      if (inFlight != null) {
+        await inFlight;
+      }
+      if (_pendingLines.isNotEmpty) {
+        final dir = _resolvedDirectory;
+        if (dir == null) break;
+        await _ensureFlushedAsync(dir);
+      }
+    }
+  }
+
+  @visibleForTesting
+  void resetForTesting() {
+    _resetEpoch++;
+    _flushTimer?.cancel();
+    _flushTimer = null;
+    _pendingLines.clear();
+    _activeFlushFuture = null;
+    _approxFileBytes = null;
   }
 
   void _recordEventLoopStall(int stallMs) {
@@ -553,6 +752,7 @@ class InteractionTraceLog {
 
   @visibleForTesting
   void removeGlobalObserversForTesting() {
+    resetForTesting();
     if (!_observersInstalled) return;
     _observersInstalled = false;
     _eventLoopProbeTimer?.cancel();
@@ -576,9 +776,12 @@ class InteractionTraceLog {
     _lastDetailClosedAt = null;
     _routeTransitionActive = false;
     _contentMotionActive = false;
+    _scrollMotionCount = 0;
     _transitionBuildUs.clear();
     _transitionRasterUs.clear();
     _transitionTotalUs.clear();
+    _transitionVsyncUs.clear();
+    _transitionQueueUs.clear();
   }
 
   static double _percentileMs(List<int> sortedMicros, double percentile) {

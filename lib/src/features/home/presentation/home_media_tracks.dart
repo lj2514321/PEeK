@@ -45,13 +45,17 @@ class HomeMediaTrack extends StatelessWidget {
     final height = portrait
         ? (compact ? 264.0 : 316.0)
         : (compact ? 196.0 : 224.0);
+    final accent = portrait ? null : AppColors.spotlight;
     return VisionLiquidGlassPanel(
       radius: AppRadius.value,
       hasBackdropBlur: false,
       blur: AppGlass.blurPanel,
-      topAlpha: 0.13,
-      bottomAlpha: 0.05,
-      borderAlpha: 0.28,
+      pauseBlurDuringTransition: true,
+      tint: AppColors.canvas.withValues(alpha: 0.14),
+      topAlpha: 0.22,
+      bottomAlpha: 0.12,
+      borderAlpha: 0.32,
+      accentColor: accent,
       padding: EdgeInsets.all(compact ? 16 : 22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -63,45 +67,35 @@ class HomeMediaTrack extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.16),
-                        borderRadius: AppRadius.borderRadius,
-                      ),
-                      child: Text(
-                        eyebrow,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontFamily: 'Cascadia Mono',
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
+                    Text(
+                      eyebrow,
+                      style: TextStyle(
+                        color: portrait
+                            ? AppColors.textTertiary
+                            : AppColors.spotlight.withValues(alpha: 0.88),
+                        fontFamily: 'Cascadia Mono',
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 1.1,
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 5),
                     Text(
                       title,
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
+                        color: AppColors.textPrimary,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.3,
                       ),
                     ),
                   ],
                 ),
               ),
-              OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.white,
-                  backgroundColor: Colors.white.withValues(alpha: 0.12),
-                  side: BorderSide(color: Colors.white.withValues(alpha: 0.28)),
-                  shape: AppRadius.shape,
-                ),
+              const SizedBox(width: 12),
+              _HomeTrackActionPill(
+                label: libraryActionLabel,
+                accentColor: accent,
                 onPressed: onOpenLibrary,
-                child: Text(libraryActionLabel),
               ),
             ],
           ),
@@ -120,6 +114,118 @@ class HomeMediaTrack extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _HomeTrackActionPill extends StatefulWidget {
+  const _HomeTrackActionPill({
+    required this.label,
+    required this.onPressed,
+    this.accentColor,
+  });
+
+  final String label;
+  final VoidCallback onPressed;
+  final Color? accentColor;
+
+  @override
+  State<_HomeTrackActionPill> createState() => _HomeTrackActionPillState();
+}
+
+class _HomeTrackActionPillState extends State<_HomeTrackActionPill> {
+  bool _hovered = false;
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final borderRadius = AppRadius.borderCapsule;
+    final foreground = _hovered && widget.accentColor != null
+        ? AppColors.spotlightLight
+        : AppColors.textPrimary;
+    return Semantics(
+      button: true,
+      label: widget.label,
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() {
+          _hovered = false;
+          _pressed = false;
+        }),
+        child: AnimatedScale(
+          scale: _pressed ? 0.97 : 1.0,
+          duration: AppMotion.fast,
+          curve: AppMotion.enterCurve,
+          child: ClipRRect(
+            borderRadius: borderRadius,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: borderRadius,
+                      gradient: AppGlass.liquidMeniscusGradient(
+                        tint: Colors.white.withValues(
+                          alpha: _hovered ? 0.14 : 0.07,
+                        ),
+                        selected: _hovered && widget.accentColor != null,
+                        intensity: _hovered ? 0.95 : 0.72,
+                      ),
+                    ),
+                  ),
+                ),
+                Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(
+                    onTap: widget.onPressed,
+                    onHighlightChanged: (active) {
+                      if (mounted) setState(() => _pressed = active);
+                    },
+                    borderRadius: borderRadius,
+                    splashColor: (widget.accentColor ?? Colors.white)
+                        .withValues(alpha: 0.14),
+                    highlightColor: Colors.transparent,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            widget.label,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: foreground,
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          Icon(
+                            Icons.arrow_forward_rounded,
+                            size: 14,
+                            color: widget.accentColor != null
+                                ? AppColors.spotlightLight
+                                : AppColors.textSecondary,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned.fill(
+                  child: LiquidGlassRim(
+                    borderRadius: borderRadius,
+                    intensity: _hovered ? 0.95 : 0.72,
+                    accentColor: widget.accentColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -190,6 +296,10 @@ class _CardArtwork extends StatelessWidget {
           : portrait
           ? PeekMediaImageKind.poster
           : PeekMediaImageKind.backdrop,
+      memCacheWidth: portrait ? 320 : 520,
+      fadeInDuration: Duration.zero,
+      fadeOutDuration: Duration.zero,
+      budgeted: true,
       fit: BoxFit.cover,
     );
   }
@@ -212,6 +322,7 @@ class HomeEmptyHero extends StatelessWidget {
   Widget build(BuildContext context) {
     return VisionLiquidGlassPanel(
       radius: AppRadius.value,
+      hasBackdropBlur: false,
       padding: const EdgeInsets.all(32),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 280),
@@ -286,6 +397,7 @@ class HomeSectionNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     return VisionLiquidGlassPanel(
       radius: AppRadius.value,
+      hasBackdropBlur: false,
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
       child: Row(
         children: [
@@ -317,11 +429,7 @@ class HomeHeroSkeleton extends StatelessWidget {
     return Container(
       key: const ValueKey('home-hero-loading'),
       height: 430,
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.10),
-        borderRadius: AppRadius.borderRadius,
-        border: Border.all(color: Colors.white.withValues(alpha: 0.24)),
-      ),
+      decoration: AppGlass.decoration(radius: AppRadius.value, elevated: true),
       alignment: Alignment.bottomLeft,
       padding: const EdgeInsets.all(36),
       child: const Column(
@@ -360,10 +468,7 @@ class HomeTracksSkeleton extends StatelessWidget {
             separatorBuilder: (_, _) => const SizedBox(width: 14),
             itemBuilder: (_, _) => Container(
               width: 260,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.10),
-                borderRadius: AppRadius.borderRadius,
-              ),
+              decoration: AppGlass.decoration(radius: AppRadius.value),
             ),
           ),
         ),

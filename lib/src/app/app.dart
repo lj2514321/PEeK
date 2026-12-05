@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:embyplayer/src/app/peek_detail_prewarm.dart';
 import 'package:embyplayer/src/app/peek_warmup_gate.dart';
 import 'package:embyplayer/src/app/shell/home_shell.dart';
@@ -234,64 +232,65 @@ class _WindowControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: AppChrome.windowControlsWidth,
-      height: AppChrome.windowControlsHeight,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Colors.white.withValues(alpha: 0.18),
-            Colors.white.withValues(alpha: 0.06),
-          ],
-        ),
-        borderRadius: AppRadius.borderRadius,
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.32),
-          width: 1.2,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.28),
-            blurRadius: 28,
-            offset: const Offset(0, 10),
+    final controlsRow = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          _WindowCaptionAction(
+            icon: Icons.remove_rounded,
+            tooltip: '最小化',
+            onTap: () => windowManager.minimize(),
+          ),
+          _WindowCaptionAction(
+            icon: Icons.crop_square_rounded,
+            tooltip: '最大化/还原',
+            onTap: () async {
+              if (await windowManager.isMaximized()) {
+                await windowManager.unmaximize();
+              } else {
+                await windowManager.maximize();
+              }
+            },
+          ),
+          _WindowCaptionAction(
+            icon: Icons.close_rounded,
+            tooltip: '关闭',
+            isClose: true,
+            onTap: () => windowManager.close(),
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: AppRadius.borderRadius,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(
-            sigmaX: AppGlass.blurImmersive,
-            sigmaY: AppGlass.blurImmersive,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    );
+    return RepaintBoundary(
+      child: SizedBox(
+        width: AppChrome.windowControlsWidth,
+        height: AppChrome.windowControlsHeight,
+        child: LiquidGlassShadow(
+          radius: AppRadius.capsule,
+          elevated: true,
+          child: ClipRRect(
+            borderRadius: AppRadius.borderRadius,
+            child: Stack(
+              fit: StackFit.expand,
               children: [
-                _WindowCaptionAction(
-                  icon: Icons.remove_rounded,
-                  tooltip: '最小化',
-                  onTap: () => windowManager.minimize(),
+                Positioned.fill(
+                  child: PeekChromeBlurGate(
+                    filter: AppGlass.liquidFilter(AppGlass.blurImmersive),
+                    restoreFrameDelay: 0,
+                  ),
                 ),
-                _WindowCaptionAction(
-                  icon: Icons.crop_square_rounded,
-                  tooltip: '最大化/还原',
-                  onTap: () async {
-                    if (await windowManager.isMaximized()) {
-                      await windowManager.unmaximize();
-                    } else {
-                      await windowManager.maximize();
-                    }
-                  },
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: AppRadius.borderRadius,
+                      gradient: AppGlass.liquidMeniscusGradient(elevated: true),
+                    ),
+                  ),
                 ),
-                _WindowCaptionAction(
-                  icon: Icons.close_rounded,
-                  tooltip: '关闭',
-                  isClose: true,
-                  onTap: () => windowManager.close(),
+                controlsRow,
+                const Positioned.fill(
+                  child: LiquidGlassRim(radius: AppRadius.capsule),
                 ),
               ],
             ),

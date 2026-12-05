@@ -4,6 +4,7 @@ import 'package:embyplayer/src/core/domain/playback_plan.dart';
 import 'package:embyplayer/src/core/domain/playback_settings.dart';
 import 'package:embyplayer/src/core/domain/server.dart';
 import 'package:embyplayer/src/core/network/emby_api_helpers.dart';
+import 'package:embyplayer/src/core/network/server_connectivity_coordinator.dart';
 import 'package:embyplayer/src/features/player/data/playback_device_profile.dart';
 import 'package:embyplayer/src/features/player/data/playback_settings_store.dart';
 
@@ -236,6 +237,9 @@ class PlaybackService {
         options: Options(
           contentType: Headers.jsonContentType,
           headers: _serverHeaders(account),
+          extra: const {
+            ServerConnectivityInterceptor.backgroundRequestKey: true,
+          },
         ),
       );
     } on DioException catch (error) {

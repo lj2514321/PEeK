@@ -6,6 +6,7 @@ import 'package:embyplayer/src/core/diagnostics/interaction_trace_log.dart';
 import 'package:embyplayer/src/core/presentation/app_theme.dart';
 import 'package:embyplayer/src/core/presentation/peek_anchor_transition.dart';
 import 'package:embyplayer/src/core/presentation/peek_cascading_sheet.dart';
+import 'package:embyplayer/src/core/presentation/peek_smooth_scroll.dart';
 import 'package:embyplayer/src/core/presentation/peek_spring.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -404,7 +405,7 @@ class _PeekStaggeredGridItemState extends State<PeekStaggeredGridItem>
     final controller =
         AnimationController(
           vsync: this,
-          duration: const Duration(milliseconds: 560),
+          duration: const Duration(milliseconds: 360),
         )..addStatusListener((status) {
           if (status == AnimationStatus.completed && mounted) {
             setState(() => _settled = true);
@@ -445,9 +446,9 @@ class _PeekStaggeredGridItemState extends State<PeekStaggeredGridItem>
     _delayTimer?.cancel();
     final token = ++_waveToken;
 
-    final batchIndex = widget.horizontal ? widget.index : (widget.index % 60);
-    final maxAnimated = widget.horizontal ? 14 : 42;
-    if (batchIndex >= maxAnimated) {
+    final batchIndex = widget.index;
+    final maxAnimated = widget.horizontal ? 8 : 18;
+    if ((fromInit && PeekScrollMotion.isActive) || batchIndex >= maxAnimated) {
       _settled = true;
       controller.value = 1.0;
       if (!fromInit && mounted) {
@@ -464,22 +465,22 @@ class _PeekStaggeredGridItemState extends State<PeekStaggeredGridItem>
     }
 
     final cols = widget.columns < 1 ? 1 : widget.columns;
-    final leadInMs = tabReplay ? 45 : (fromInit ? 30 : 0);
+    final leadInMs = tabReplay ? 35 : (fromInit ? 20 : 0);
     final int delayMs;
     if (widget.horizontal) {
       delayMs =
           leadInMs +
-          (batchIndex.clamp(0, 13) * (cascadeSwitch ? 22 : 44)).clamp(0, 320);
+          (batchIndex.clamp(0, 7) * (cascadeSwitch ? 18 : 28)).clamp(0, 200);
     } else {
       final row = batchIndex ~/ cols;
       final col = batchIndex % cols;
-      final rowDelay = cascadeSwitch ? 22 : 48;
-      final colDelay = cascadeSwitch ? 14 : 32;
+      final rowDelay = cascadeSwitch ? 18 : 32;
+      final colDelay = cascadeSwitch ? 12 : 20;
       delayMs =
           leadInMs +
           ((row * rowDelay) + (col * colDelay)).clamp(
             0,
-            cascadeSwitch ? 160 : 380,
+            cascadeSwitch ? 140 : 220,
           );
     }
 
@@ -508,7 +509,8 @@ class _PeekStaggeredGridItemState extends State<PeekStaggeredGridItem>
 
   @override
   Widget build(BuildContext context) {
-    if (AppMotion.isTest ||
+    if (_settled ||
+        AppMotion.isTest ||
         _controller == null ||
         MediaQuery.disableAnimationsOf(context)) {
       return widget.child;
@@ -519,46 +521,33 @@ class _PeekStaggeredGridItemState extends State<PeekStaggeredGridItem>
       builder: (context, child) {
         final raw = _controller!.value;
         final settled = _settled || raw >= 0.999;
-        final hidden = !settled && raw <= 0.001;
-
-        final Matrix4 matrix;
-        final double opacity;
         if (settled) {
-          matrix = Matrix4.identity();
-          opacity = 1.0;
-        } else if (hidden) {
-          matrix = Matrix4.identity();
-          opacity = 0.0;
-        } else {
-          final t = const Cubic(0.22, 1.22, 0.36, 1.0).transform(raw);
-          opacity = Curves.easeOutCubic.transform((raw * 2.4).clamp(0.0, 1.0));
-          final scale = 0.80 + (0.20 * t);
-          final offset = (1.0 - t) * (widget.horizontal ? 44.0 : 54.0);
-          final dx = widget.horizontal ? offset : 0.0;
-          final dy = widget.horizontal ? 0.0 : offset;
-          final tiltX = widget.horizontal
-              ? 0.0
-              : (1.0 - raw) * (1.0 - raw) * 0.14;
-
-          matrix = Matrix4.identity();
-          if (tiltX > 0.001) {
-            matrix.setEntry(3, 2, 0.0012);
-          }
-          matrix
-            ..translateByDouble(dx, dy, 0.0, 1.0)
-            ..scaleByDouble(scale, scale, 1.0, 1.0);
-          if (tiltX > 0.001) {
-            matrix.rotateX(tiltX);
-          }
+          return child!;
+        }
+        final hidden = raw <= 0.001;
+        if (hidden) {
+          return Visibility(
+            visible: false,
+            maintainSize: true,
+            maintainAnimation: true,
+            maintainState: true,
+            child: child!,
+          );
         }
 
-        return IgnorePointer(
-          ignoring: hidden,
-          child: Transform(
-            transform: matrix,
-            alignment: Alignment.bottomCenter,
-            child: Opacity(opacity: opacity, child: child),
-          ),
+        final t = const Cubic(0.20, 0.90, 0.28, 1.0).transform(raw);
+        final scale = 0.92 + (0.08 * t);
+        final offset = (1.0 - t) * (widget.horizontal ? 24.0 : 28.0);
+        final dx = widget.horizontal ? offset : 0.0;
+        final dy = widget.horizontal ? 0.0 : offset;
+        final matrix = Matrix4.identity()
+          ..translateByDouble(dx, dy, 0.0, 1.0)
+          ..scaleByDouble(scale, scale, 1.0, 1.0);
+
+        return Transform(
+          transform: matrix,
+          alignment: Alignment.bottomCenter,
+          child: child,
         );
       },
       child: RepaintBoundary(child: widget.child),
@@ -581,7 +570,7 @@ class PeekIndexedTransitionStack extends StatefulWidget {
     super.key,
     required this.index,
     required this.children,
-    this.enterDelay = const Duration(milliseconds: 100),
+    this.enterDelay = const Duration(milliseconds: 85),
   }) : assert(children.length > 0),
        assert(index >= 0 && index < children.length);
 
@@ -638,7 +627,7 @@ class _PeekIndexedTransitionStackState
     );
     final exitDuration = AppMotion.responsive(
       context,
-      const Duration(milliseconds: 180),
+      const Duration(milliseconds: 120),
     );
 
     return ClipRect(
@@ -760,18 +749,24 @@ class _DestinationMotionLayerState extends State<_DestinationMotionLayer>
       _activationEpoch++;
       _inactiveDx = widget.direction >= 0 ? 32.0 : -32.0;
       _inactiveScale = 0.97;
-      _offstage = false;
       _setContentMotion(true);
       final token = ++_enterToken;
       if (widget.enterDelay > Duration.zero) {
-        // Stage-lit entrance: let the ambient wash shift first, then bring
-        // the scene in. A stale token means the layer was deactivated or
-        // re-activated before the beat elapsed.
+        // Stage-lit entrance: keep the incoming tree offstage during the
+        // outgoing page's exit beat, then reveal and finish its cold layout one
+        // frame before the entrance spring/tween begins at t=0.0.
         Future<void>.delayed(widget.enterDelay, () {
           if (!mounted || !widget.active || token != _enterToken) return;
-          _controller.forward(from: 0.0);
+          if (_offstage) {
+            setState(() => _offstage = false);
+          }
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || !widget.active || token != _enterToken) return;
+            _controller.forward(from: 0.0);
+          });
         });
       } else {
+        _offstage = false;
         _controller.forward(from: 0.0);
       }
     } else {
@@ -831,16 +826,19 @@ class _DestinationMotionLayerState extends State<_DestinationMotionLayer>
                 : Curves.easeOutCubic.transform(raw);
             final dx = _inactiveDx * (1.0 - t);
             final scale = _inactiveScale + ((1.0 - _inactiveScale) * t);
-            final opacity = Curves.easeOutQuad.transform(
-              (raw * 1.4).clamp(0.0, 1.0),
-            );
-            Widget transformed = Transform.translate(
-              offset: Offset(dx, 0.0),
-              child: Transform.scale(
-                scale: scale,
-                alignment: Alignment.center,
-                child: Opacity(opacity: opacity, child: child),
-              ),
+            final opacity = widget.active
+                ? Curves.easeOutQuad.transform((raw * 2.6).clamp(0.0, 1.0))
+                : Curves.easeOutQuad.transform(raw.clamp(0.0, 1.0));
+            final content = opacity >= 0.999
+                ? child
+                : Opacity(opacity: opacity, child: child);
+            final matrix = Matrix4.identity()
+              ..translateByDouble(dx, 0.0, 0.0, 1.0)
+              ..scaleByDouble(scale, scale, 1.0, 1.0);
+            Widget transformed = Transform(
+              transform: matrix,
+              alignment: Alignment.center,
+              child: content,
             );
             // Cinematic dip-from-black veil on entrance instead of a gaussian
             // blur: a plain color overlay costs zero raster work, while a
@@ -853,9 +851,8 @@ class _DestinationMotionLayerState extends State<_DestinationMotionLayer>
                 children: [
                   transformed,
                   IgnorePointer(
-                    child: Opacity(
-                      opacity: veilOpacity,
-                      child: const ColoredBox(color: Colors.black),
+                    child: ColoredBox(
+                      color: Colors.black.withValues(alpha: veilOpacity),
                     ),
                   ),
                 ],
